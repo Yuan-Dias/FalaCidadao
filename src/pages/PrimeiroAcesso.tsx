@@ -57,24 +57,32 @@ export default function PrimeiroAcesso() {
           </div>
         </div>
 
-        <div className="w-full bg-[#F8FAFC] border border-[#E2E8F0] rounded-2xl p-5 mt-12 shadow-xs">
-          <div className="flex gap-4 items-start mb-4">
-            <svg className="w-5 h-5 flex-shrink-0 text-[#288C4E] mt-0.5" fill="none" stroke="currentColor" strokeWidth="2.5" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" d="M13.5 21v-7.5a.75.75 0 0 0-.75-.75h-1.5a.75.75 0 0 0-.75.75V21m3 0h3.375c.621 0 1.125-.504 1.125-1.125V11.25M3 11.25a9 9 0 0 1 18 0m-18 0v7.5c0 .621.504 1.125 1.125 1.125H6.75m10.5-11.25V3.375c0-.621-.504-1.125-1.125-1.125h-4.5c-.621 0-1.125.504-1.125 1.125V5.25M3 11.25h18" />
-            </svg>
-            <div>
-              <h3 className="font-bold text-[#0B2341] text-[15px] mb-0.5">Canais de atendimento</h3>
+        <div className="w-full bg-[#F8FAFC] border border-[#EDF2F7] rounded-2xl p-5 mt-12 shadow-3xs">
+          <div className="flex gap-4 items-start mb-5">
+            <div className="text-[#288C4E] mt-1 flex-shrink-0">
+              <svg className="w-6 h-6" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" d="M19.114 5.636a9 9 0 010 12.728M16.463 8.288a5.25 5.25 0 010 7.424M6.75 8.25l4.72-4.72a.75.75 0 011.28.53v15.88a.75.75 0 01-1.28.53l-4.72-4.72H4.51c-.88 0-1.704-.507-1.938-1.354A9.01 9.01 0 012.25 12c0-.83.112-1.633.322-2.396C2.806 8.756 3.63 8.25 4.51 8.25H6.75z" />
+              </svg>
+            </div>
+            <div className="flex flex-col gap-0.5">
+              <h3 className="font-bold text-[#0B2341] text-[15px]">Avisos importantes</h3>
               <p className="text-gray-500 text-[13px] font-normal leading-relaxed">
-                Precisa de suporte externo? Fale com a Ouvidoria Geral do Município pelo telefone 162.
+                Fique por dentro das ações e comunicados da prefeitura.
               </p>
             </div>
           </div>
           
-          <div className="w-full h-[1px] bg-gray-200 my-3"></div>
+          <div className="w-full h-[1px] bg-[#EDF2F7] mb-4"></div>
 
-          <div className="w-full flex items-center justify-between text-[#288C4E] font-bold text-[14px] px-0.5">
-            <span>Atendimento de Seg a Sex, 8h às 14h</span>
-          </div>
+          <button 
+            onClick={() => navigate('/AvisosPrefeitura')}
+            className="w-full flex items-center justify-between text-[#288C4E] font-bold text-[14px] px-0.5 group cursor-pointer"
+          >
+            <span className="group-hover:underline">Ver todos os avisos</span>
+            <svg className="w-4 h-4 flex-shrink-0 transition-transform group-hover:translate-x-0.5" fill="none" stroke="currentColor" strokeWidth="3" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" d="M8.25 4.5l7.5 7.5-7.5 7.5" />
+            </svg>
+          </button>
         </div>
 
       </div>

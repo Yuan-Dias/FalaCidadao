@@ -1,8 +1,22 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
 export default function RegistrarDemanda() {
   const navigate = useNavigate();
+  const [cpf, setCpf] = useState('');
+  const [descricao, setDescricao] = useState('');
+
+  const handleCpfChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    let value = e.target.value.replace(/\D/g, '');
+    if (value.length > 11) value = value.slice(0, 11);
+
+    if (value.length <= 11) {
+      value = value.replace(/(\d{3})(\d)/, '$1.$2');
+      value = value.replace(/(\d{3})(\d)/, '$1.$2');
+      value = value.replace(/(\d{3})(\d{1,2})$/, '$1-$2');
+    }
+    setCpf(value);
+  };
 
   const handleEnviar = (e: React.FormEvent) => {
     e.preventDefault();
@@ -10,12 +24,12 @@ export default function RegistrarDemanda() {
   };
 
   return (
-    <div className="min-h-screen bg-white flex flex-col items-center px-4 py-4 font-sans antialiased text-slate-800 pb-24">
+    <div className="min-h-screen bg-white flex flex-col items-center px-4 py-4 font-sans antialiased text-slate-800 pb-8">
       <div className="w-full max-w-[360px] flex flex-col flex-1 mx-auto">
         
-        {/* Top Header */}
+        {/* Header com botão de voltar */}
         <div className="w-full flex items-center mb-6 py-2">
-          <button onClick={() => navigate('/')} className="text-slate-800 p-1 -ml-1 cursor-pointer">
+          <button onClick={() => navigate(-1)} className="text-slate-800 p-1 -ml-1 cursor-pointer">
             <svg className="w-6 h-6" fill="none" stroke="currentColor" strokeWidth="2.5" viewBox="0 0 24 24">
               <path strokeLinecap="round" strokeLinejoin="round" d="M10.5 19.5L3 12m0 0l7.5-7.5M3 12h18" />
             </svg>
@@ -25,22 +39,30 @@ export default function RegistrarDemanda() {
           </h2>
         </div>
 
-        {/* Progress Bar Line */}
+        {/* Barra de Progresso */}
         <div className="w-full bg-gray-100 h-[3px] rounded-full mb-6">
           <div className="bg-[#288C4E] h-[3px] w-1/2 rounded-full"></div>
         </div>
 
+        {/* Título e Subtítulo */}
         <div className="mb-6">
           <h1 className="text-[18px] font-bold text-[#0B2341] mb-1">Descreva o problema ou solicitação</h1>
           <p className="text-gray-400 text-[13px]">Preencha os campos abaixo para registrar sua demanda.</p>
         </div>
 
+        {/* Formulário */}
         <form onSubmit={handleEnviar} className="w-full flex flex-col flex-1 gap-5">
           
-          {/* Campo CPF */}
           <div className="flex flex-col gap-1.5">
             <label className="text-[13px] font-bold text-[#0B2341]">CPF <span className="text-red-500">*</span></label>
-            <input type="text" placeholder="000.000.000-00" className="w-full h-[50px] border border-gray-200 rounded-xl px-4 text-[15px] focus:outline-none focus:border-[#288C4E]" required />
+            <input 
+              type="text" 
+              value={cpf}
+              onChange={handleCpfChange}
+              placeholder="000.000.000-00" 
+              className="w-full h-[50px] border border-gray-200 rounded-xl px-4 text-[15px] focus:outline-none focus:border-[#288C4E]" 
+              required 
+            />
             <span className="text-[11px] text-gray-400 flex items-center gap-1.5 px-1 mt-0.5">
               <svg className="w-3.5 h-3.5 text-gray-400" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" d="M9 12.75L11.25 15 15 9.75m-3-7.036A11.959 11.959 0 013.598 6 11.99 11.99 0 003 9.749c0 5.592 3.824 10.29 9 11.623 5.176-1.332 9-6.03 9-11.622 0-1.31-.21-2.571-.598-3.751h-.152c-3.196 0-6.1-1.248-8.25-3.285z" />
@@ -49,14 +71,19 @@ export default function RegistrarDemanda() {
             </span>
           </div>
 
-          {/* Campo Descrição */}
           <div className="flex flex-col gap-1.5 relative">
             <label className="text-[13px] font-bold text-[#0B2341]">Descrição da demanda <span className="text-red-500">*</span></label>
-            <textarea placeholder="Descreva aqui o problema ou solicitação de forma detalhada..." className="w-full h-[120px] border border-gray-200 rounded-xl p-4 text-[15px] focus:outline-none focus:border-[#288C4E] resize-none" maxLength={1000} required />
-            <span className="absolute bottom-2 right-3 text-[11px] text-gray-400">0/1000</span>
+            <textarea 
+              value={descricao}
+              onChange={(e) => setDescricao(e.target.value)}
+              placeholder="Descreva aqui o problema ou solicitação de forma detalhada..." 
+              className="w-full h-[120px] border border-gray-200 rounded-xl p-4 text-[15px] focus:outline-none focus:border-[#288C4E] resize-none" 
+              maxLength={500} 
+              required 
+            />
+            <span className="absolute bottom-2 right-3 text-[11px] text-gray-400">{descricao.length}/500</span>
           </div>
 
-          {/* Campo Upload de Foto */}
           <div className="flex flex-col gap-1.5">
             <label className="text-[13px] font-bold text-[#0B2341]">Foto <span className="text-gray-400 font-normal">(opcional)</span></label>
             <p className="text-gray-400 text-[12px] -mt-1">Envie fotos que ajudem a entender melhor o problema.</p>
@@ -70,7 +97,6 @@ export default function RegistrarDemanda() {
             </button>
           </div>
 
-          {/* Campo Endereço */}
           <div className="flex flex-col gap-1.5">
             <label className="text-[13px] font-bold text-[#0B2341]">Endereço <span className="text-red-500">*</span></label>
             <div className="w-full relative">
@@ -91,7 +117,6 @@ export default function RegistrarDemanda() {
             <span className="text-[11px] text-gray-400 px-1 mt-0.5">Informe o endereço completo do local ou ponto de referência.</span>
           </div>
 
-          {/* Card Setor Sugerido */}
           <div className="w-full bg-[#F4F9F5] border border-gray-100 rounded-xl p-3 flex gap-3 items-center">
             <div className="w-10 h-10 bg-white rounded-full flex items-center justify-center flex-shrink-0 text-[#288C4E] shadow-2xs">
               <svg className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
@@ -104,41 +129,12 @@ export default function RegistrarDemanda() {
             </div>
           </div>
 
-          {/* Botão Enviar */}
           <button type="submit" className="w-full bg-[#288C4E] text-white font-bold h-[50px] rounded-xl shadow-sm mt-4 hover:bg-[#1f6d3d] transition-colors cursor-pointer">
             Enviar demanda
           </button>
 
         </form>
       </div>
-
-      {/* Menu Fixo Inferior */}
-      <nav className="fixed bottom-0 left-0 right-0 bg-white border-t border-gray-100 h-20 px-6 flex items-center justify-between z-50 shadow-md">
-        <button onClick={() => navigate('/')} className="flex flex-col items-center gap-1 text-gray-400">
-          <svg className="w-6 h-6" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
-            <path strokeLinecap="round" strokeLinejoin="round" d="M2.25 12l8.954-8.955c.44-.439 1.152-.439 1.591 0L21.75 12M4.5 9.75v10.125c0 .621.504 1.125 1.125 1.125H9.75v-4.875c0-.621.504-1.125 1.125-1.125h2.25c.621 0 1.125.504 1.125 1.125V21h4.125c.621 0 1.125-.504 1.125-1.125V9.75M8.25 21h8.25" />
-          </svg>
-          <span className="text-[11px] font-bold">Início</span>
-        </button>
-        <button onClick={() => navigate('/HomeDemandas')} className="flex flex-col items-center gap-1 text-gray-400">
-          <svg className="w-6 h-6" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
-            <path strokeLinecap="round" strokeLinejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
-          </svg>
-          <span className="text-[11px] font-bold">Minhas demandas</span>
-        </button>
-        <button className="flex flex-col items-center gap-1 text-gray-400">
-          <svg className="w-6 h-6" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
-            <path strokeLinecap="round" strokeLinejoin="round" d="M14.857 17.082a23.848 23.848 0 005.454-1.31A8.967 8.967 0 0118 9.75v-.7V9A6 6 0 006 9v.75a8.967 8.967 0 01-2.312 6.022c1.733.64 3.56 1.085 5.455 1.31m5.714 0a24.255 24.255 0 01-5.714 0m5.714 0a3 3 0 11-5.714 0" />
-          </svg>
-          <span className="text-[11px] font-bold">Avisos</span>
-        </button>
-        <button className="flex flex-col items-center gap-1 text-gray-400">
-          <svg className="w-6 h-6" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
-            <path strokeLinecap="round" strokeLinejoin="round" d="M9.879 7.519c1.171-1.025 3.071-1.025 4.242 0 1.172 1.025 1.172 2.687 0 3.712-.203.179-.43.326-.67.442-.745.361-1.45.999-1.45 1.827v.75M21 12a9 9 0 11-18 0 9 9 0 0118 0zm-9 5.25h.008v.008H12v-.008z" />
-          </svg>
-          <span className="text-[11px] font-bold">Ajuda</span>
-        </button>
-      </nav>
     </div>
   );
 }

@@ -6,7 +6,6 @@ export default function AcessarDemanda() {
 
   const handleAcessar = (e: React.FormEvent) => {
     e.preventDefault();
-    // Navega para o painel interno de demandas do usuário
     navigate('/HomeDemandas');
   };
 
@@ -14,16 +13,8 @@ export default function AcessarDemanda() {
     <div className="min-h-screen bg-white flex flex-col items-center px-6 py-6 font-sans antialiased text-slate-800">
       <div className="w-full max-w-[360px] flex flex-col flex-1 mx-auto">
         
-        <div className="w-full flex items-center mb-10 relative py-2">
-          <button 
-            onClick={() => navigate('/')}
-            className="text-[#288C4E] p-1 -ml-1 cursor-pointer"
-          >
-            <svg className="w-6 h-6" fill="none" stroke="currentColor" strokeWidth="2.5" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" d="M10.5 19.5L3 12m0 0l7.5-7.5M3 12h18" />
-            </svg>
-          </button>
-          <h2 className="text-[17px] font-bold text-[#0B2341] absolute left-1/2 -translate-x-1/2 whitespace-nowrap">
+        <div className="w-full flex items-center justify-center mb-10 relative py-2">
+          <h2 className="text-[17px] font-bold text-[#0B2341] whitespace-nowrap">
             Acessar minhas demandas
           </h2>
         </div>
@@ -71,17 +62,18 @@ export default function AcessarDemanda() {
           </button>
         </form>
 
-        <div className="w-full flex flex-col items-center gap-4 mt-auto">
-          <span className="text-[13px] text-gray-400 font-medium">Ainda não registrou nenhuma demanda?</span>
-          <button 
-            onClick={() => navigate('/RegistrarDemanda')}
-            className="w-full border-2 border-[#288C4E] text-[#288C4E] font-bold h-[54px] rounded-xl flex items-center justify-center gap-2 hover:bg-green-50 transition-colors cursor-pointer"
-          >
-            <svg className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth="2.5" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" d="M12 4.5v15m7.5-7.5h-15" />
+        <div className="w-full bg-[#F8FAFC] border-2 border-[#38bdf8] rounded-xl p-4 flex gap-4 mt-auto shadow-sm">
+          <div className="flex-shrink-0 flex items-start mt-0.5">
+            <svg className="w-6 h-6 text-[#288C4E]" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" d="M11.25 11.25l.041-.02a.75.75 0 011.063.852l-.708 2.836a.75.75 0 001.063.853l.041-.021M21 12a9 9 0 11-18 0 9 9 0 0118 0zm-9-3.75h.008v.008H12V8.25z" />
             </svg>
-            Registrar nova demanda
-          </button>
+          </div>
+          <div className="flex flex-col">
+            <span className="text-[14px] font-bold text-gray-700 mb-1">Por que precisamos do CPF?</span>
+            <p className="text-[12px] text-gray-500 leading-relaxed">
+              Utilizamos seu CPF para localizar somente as demandas que você registrou e garantir sua privacidade.
+            </p>
+          </div>
         </div>
 
       </div>

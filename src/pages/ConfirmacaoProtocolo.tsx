@@ -5,7 +5,7 @@ export default function ConfirmacaoProtocolo() {
   const navigate = useNavigate();
 
   return (
-    <div className="min-h-screen bg-white flex flex-col items-center font-sans antialiased text-slate-800 pb-24">
+    <div className="min-h-screen bg-white flex flex-col items-center font-sans antialiased text-slate-800 pb-12">
       
       <div className="w-full max-w-[360px] flex flex-col flex-1 mx-auto px-6">
         
@@ -34,7 +34,7 @@ export default function ConfirmacaoProtocolo() {
           </div>
           <span className="text-[13px] text-gray-400 mb-5">23/05/2024 às 14:32</span>
           
-          <button className="flex items-center gap-2 bg-white border border-[#E2E8F0] px-5 py-2 rounded-xl text-[13px] font-bold text-[#0B2341] shadow-xs active:bg-gray-50 transition-colors">
+          <button className="flex items-center gap-2 bg-white border border-[#E2E8F0] px-5 py-2 rounded-xl text-[13px] font-bold text-[#0B2341] shadow-xs active:bg-gray-50 transition-colors cursor-pointer">
             <svg className="w-4 h-4 text-gray-400" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
               <path strokeLinecap="round" strokeLinejoin="round" d="M15.75 17.25v3.375c0 .621-.504 1.125-1.125 1.125h-9.75a1.125 1.125 0 01-1.125-1.125V7.875c0-.621.504-1.125 1.125-1.125H6.75a9.06 9.06 0 011.5.124m7.5 10.376h3.375c.621 0 1.125-.504 1.125-1.125V11.25c0-4.46-3.243-8.161-7.5-8.876a9.06 9.06 0 00-1.5-.124H9.375c-.621 0-1.125.504-1.125 1.125v3.5m7.5 10.375H9.375a1.125 1.125 0 01-1.125-1.125v-9.25m12 6.625v-1.875a3.375 3.375 0 00-3.375-3.375h-1.5a1.125 1.125 0 01-1.125-1.125v-1.5a3.375 3.375 0 00-3.375-3.375H9.75" />
             </svg>
@@ -84,49 +84,27 @@ export default function ConfirmacaoProtocolo() {
 
         <div className="w-full flex flex-col gap-3">
           <button 
-            onClick={() => navigate('/AcessarDemanda')}
+            onClick={() => navigate('/HomeDemandas')}
             className="w-full bg-[#288C4E] text-white font-bold h-[54px] rounded-xl shadow-sm active:bg-[#1f6d3d] transition-colors cursor-pointer"
           >
             Ver minhas demandas
           </button>
           
-          {/* Rota corrigida aqui para não voltar para a tela de primeiro acesso de fora */}
           <button 
-            onClick={() => navigate('/AcessarDemanda')}
+            onClick={() => navigate('/RegistrarDemanda')}
             className="w-full bg-white border border-gray-200 text-[#0B2341] font-bold h-[54px] rounded-xl active:bg-gray-50 transition-colors cursor-pointer"
           >
-            Voltar para o início
+            Registrar nova demanda
+          </button>
+
+          <button 
+            onClick={() => navigate('/AcessarDemanda')}
+            className="w-full text-gray-400 font-bold h-[44px] rounded-xl hover:text-gray-600 active:bg-gray-50 transition-colors cursor-pointer mt-1 text-[14px]"
+          >
+            Voltar ao início
           </button>
         </div>
       </div>
-
-      <nav className="fixed bottom-0 left-0 right-0 bg-white border-t border-gray-100 h-20 px-6 flex items-center justify-between z-50">
-        <button onClick={() => navigate('/AcessarDemanda')} className="flex flex-col items-center gap-1 text-gray-300">
-          <svg className="w-6 h-6" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
-            <path strokeLinecap="round" strokeLinejoin="round" d="M2.25 12l8.954-8.955c.44-.439 1.152-.439 1.591 0L21.75 12M4.5 9.75v10.125c0 .621.504 1.125 1.125 1.125H9.75v-4.875c0-.621.504-1.125 1.125-1.125h2.25c.621 0 1.125.504 1.125 1.125V21h4.125c.621 0 1.125-.504 1.125-1.125V9.75M8.25 21h8.25" />
-          </svg>
-          <span className="text-[10px] font-bold">Início</span>
-        </button>
-        <button onClick={() => navigate('/AcessarDemanda')} className="flex flex-col items-center gap-1 text-[#288C4E]">
-          <svg className="w-6 h-6" fill="none" stroke="currentColor" strokeWidth="2.5" viewBox="0 0 24 24">
-            <path strokeLinecap="round" strokeLinejoin="round" d="M8.25 6.75h12M8.25 12h12m-12 5.25h12M3.75 6.75h.007v.008H3.75V6.75zm.375 0a.375.375 0 11-.75 0 .375.375 0 01.75 0zM3.75 12h.007v.008H3.75V12zm.375 0a.375.375 0 11-.75 0 .375.375 0 01.75 0zm-3.375 5.25h.007v.008H3.75v-.008zm.375 0a.375.375 0 11-.75 0 .375.375 0 01.75 0z" />
-          </svg>
-          <span className="text-[10px] font-bold">Demandas</span>
-        </button>
-        <button className="flex flex-col items-center gap-1 text-gray-300">
-          <svg className="w-6 h-6" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
-            <path strokeLinecap="round" strokeLinejoin="round" d="M14.857 17.082a23.848 23.848 0 005.454-1.31A8.967 8.967 0 0118 9.75v-.7V9A6 6 0 006 9v.75a8.967 8.967 0 01-2.312 6.022c1.733.64 3.56 1.085 5.455 1.31m5.714 0a24.255 24.255 0 01-5.714 0m5.714 0a3 3 0 11-5.714 0" />
-          </svg>
-          <span className="text-[10px] font-bold">Avisos</span>
-        </button>
-        <button className="flex flex-col items-center gap-1 text-gray-300">
-          <svg className="w-6 h-6" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
-            <path strokeLinecap="round" strokeLinejoin="round" d="M9.879 7.519c1.171-1.025 3.071-1.025 4.242 0 1.172 1.025 1.172 2.687 0 3.712-.203.179-.43.326-.67.442-.745.361-1.45.999-1.45 1.827v.75M21 12a9 9 0 11-18 0 9 9 0 0118 0zm-9 5.25h.008v.008H12v-.008z" />
-          </svg>
-          <span className="text-[10px] font-bold">Ajuda</span>
-        </button>
-      </nav>
-
     </div>
   );
 }

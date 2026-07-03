@@ -3,21 +3,18 @@
   "version": "1.0.0",
   "description": "Backend da aplicação Fala Cidadão",
   "private": true,
-  "type": "commonjs",
+  "type": "module",
   "main": "dist/server.js",
   "scripts": {
     "dev": "tsx watch src/server.ts",
     "build": "tsc",
-    "start": "node dist/server.js",
-    "prisma:generate": "prisma generate",
-    "prisma:migrate": "prisma migrate dev",
-    "prisma:studio": "prisma studio"
+    "start": "node dist/server.js"
   },
   "keywords": [
     "node",
     "express",
     "typescript",
-    "prisma",
+    "firebase",
     "backend"
   ],
   "author": "",

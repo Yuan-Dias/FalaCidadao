@@ -1,21 +1,26 @@
-import { salvarDemanda, buscarPorProtocoloECpf } from '../repositories/demandaRepository.js';
-import type { CriarDemandaData } from '../repositories/demandaRepository.js';
+import {salvarDemanda, buscarPorProtocoloECpf, listarPorCpf} from '../repositories/demandaRepository.js';
+import type { Demanda } from '../models/demandaModel.js';
 import { obterProximoProtocolo } from './protocoloService.js';
+import {sugerirSetor} from "./sugestaoSetorService.js";
 
 export const registrarDemanda = async (
     cpf: string,
     descricao: string,
+    fotoUrl: string | null,
     latitude?: number,
     longitude?: number
-): Promise<{ protocolo: string; demanda: CriarDemandaData }> => {
+): Promise<{ protocolo: string; demanda: Demanda }> => {
     const protocolo = await obterProximoProtocolo();
+    const setorSugerido = sugerirSetor(descricao);
 
-    const novaDemanda: CriarDemandaData = {
+    const novaDemanda: Demanda = {
         protocolo,
         cpf,
         descricao,
+        fotoUrl,
         latitude: latitude ?? null,
         longitude: longitude ?? null,
+        setor: setorSugerido,
         status: 'Pendente',
         data_criacao: new Date().toISOString()
     };
@@ -27,6 +32,10 @@ export const registrarDemanda = async (
 export const consultarDemanda = async (
     protocolo: string,
     cpf: string
-): Promise<CriarDemandaData | null> => {
+): Promise<Demanda | null> => {
     return buscarPorProtocoloECpf(protocolo, cpf);
+};
+
+export const listarDemandasPorCpf = async (cpf: string): Promise<Demanda[]> => {
+    return listarPorCpf(cpf);
 };

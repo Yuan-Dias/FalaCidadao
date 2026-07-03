@@ -1,23 +1,14 @@
 import { db } from '../config/firebase.js';
+import type {Demanda} from "../models/demandaModel.js";
 
-export interface CriarDemandaData {
-    protocolo: string;
-    cpf: string;
-    descricao: string;
-    latitude: number | null;
-    longitude: number | null;
-    status: string;
-    data_criacao: string;
-}
-
-export const salvarDemanda = async (demanda: CriarDemandaData): Promise<void> => {
+export const salvarDemanda = async (demanda: Demanda): Promise<void> => {
     await db.collection('demandas').add(demanda);
 };
 
 export const buscarPorProtocoloECpf = async (
     protocolo: string,
     cpf: string
-): Promise<CriarDemandaData | null> => {
+): Promise<Demanda | null> => {
     const snapshot = await db.collection('demandas')
         .where('protocolo', '==', protocolo)
         .where('cpf', '==', cpf)
@@ -29,6 +20,18 @@ export const buscarPorProtocoloECpf = async (
     const doc = snapshot.docs[0];
     if (!doc) return null;
 
-    const data = doc.data() as CriarDemandaData;
+    const data = doc.data() as Demanda;
     return data;
+};
+
+export const listarPorCpf = async (cpf: string): Promise<Demanda[]> => {
+    const snapshot = await db.collection('demandas')
+        .where('cpf', '==', cpf)
+        .orderBy('data_criacao', 'desc')
+        .limit(100)
+        .get();
+
+    const demandas: Demanda[] = [];
+    snapshot.forEach(doc => demandas.push(doc.data() as Demanda));
+    return demandas;
 };

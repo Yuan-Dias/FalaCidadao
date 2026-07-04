@@ -8,6 +8,7 @@ import demandaRoutes from './routes/demandaRoutes.js';
 import authRoutes from './routes/authRoutes.js';
 import adminRoutes from './routes/adminRoutes.js';
 import postagemRoutes from './routes/postagemRoutes.js';
+import cidadaoRoutes from './routes/cidadaoRoutes.js';
 import { swaggerSpec } from './swagger.js';
 
 dotenv.config();
@@ -31,6 +32,7 @@ app.use('/api/demandas', demandaRoutes);
 app.use('/api/auth', authRoutes);
 app.use('/api/admin', adminRoutes);
 app.use('/api/postagens', postagemRoutes);
+app.use('/api/cidadaos', cidadaoRoutes);
 
 // Inicialização do servidor
 const PORT = process.env.PORT || 3000;

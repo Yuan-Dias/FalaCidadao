@@ -1,0 +1,12 @@
+{
+  "name": "fala-cidadao",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "dev": "concurrently -n back,cidadao,pref -c blue,green,yellow \"npm --prefix backend run dev\" \"npm --prefix frontend/cidadao run dev\" \"npm --prefix frontend/prefeitura run dev\"",
+    "install:all": "cd backend && npm install && cd ../frontend/cidadao && npm install && cd ../../frontend/prefeitura && npm install"
+  },
+  "devDependencies": {
+    "concurrently": "^8.2.2"
+  }
+}

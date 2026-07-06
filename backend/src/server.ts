@@ -1,40 +1,6 @@
-import type { Request, Response } from 'express';
-import express from 'express';
-import cors from 'cors';
-import dotenv from 'dotenv';
-import swaggerUi from 'swagger-ui-express';
+// src/server.ts
+import { app } from './app.js';
 
-import demandaRoutes from './routes/demandaRoutes.js';
-import authRoutes from './routes/authRoutes.js';
-import adminRoutes from './routes/adminRoutes.js';
-import postagemRoutes from './routes/postagemRoutes.js';
-import cidadaoRoutes from './routes/cidadaoRoutes.js';
-import { swaggerSpec } from './swagger.js';
-
-dotenv.config();
-
-const app = express();
-
-// Middlewares globais
-app.use(cors());
-app.use(express.json());
-
-// Documentação Swagger
-app.use('/api-docs', swaggerUi.serve, swaggerUi.setup(swaggerSpec));
-
-// Rota de teste
-app.get('/', (req: Request, res: Response) => {
-    res.send('API Fala Cidadão (TypeScript) está online!');
-});
-
-// Rotas da aplicação
-app.use('/api/demandas', demandaRoutes);
-app.use('/api/auth', authRoutes);
-app.use('/api/admin', adminRoutes);
-app.use('/api/postagens', postagemRoutes);
-app.use('/api/cidadaos', cidadaoRoutes);
-
-// Inicialização do servidor
 const PORT = process.env.PORT || 3000;
 app.listen(PORT, () => {
     console.log(`Servidor rodando na porta ${PORT}`);

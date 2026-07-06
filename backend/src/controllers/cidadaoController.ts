@@ -1,18 +1,18 @@
-import type { Request, Response } from 'express';
+import type { Request, Response, NextFunction } from 'express';
 import { validarCPF, registrarOuRecuperarCidadao } from '../services/cidadaoService.js';
+import logger from '../utils/logger.js';
+import { AppError } from '../utils/AppError.js';
 
-export const registrarCidadao = async (req: Request, res: Response): Promise<void> => {
+export const registrarCidadao = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
         const { cpf } = req.body;
 
         if (!cpf || typeof cpf !== 'string' || cpf.trim() === '') {
-            res.status(400).json({ erro: 'CPF é obrigatório.' });
-            return;
+            throw new AppError('CPF é obrigatório.', 400);
         }
 
         if (!validarCPF(cpf)) {
-            res.status(400).json({ erro: 'CPF inválido.' });
-            return;
+            throw new AppError('CPF inválido.', 400);
         }
 
         const resultado = await registrarOuRecuperarCidadao(cpf);
@@ -26,7 +26,7 @@ export const registrarCidadao = async (req: Request, res: Response): Promise<voi
             jaCadastrado: resultado.jaCadastrado,
         });
     } catch (error) {
-        console.error('Erro ao registrar cidadão:', error);
-        res.status(500).json({ erro: 'Erro interno no servidor.' });
+        logger.error('Erro ao registrar cidadão:', error);
+        next(error);
     }
 };

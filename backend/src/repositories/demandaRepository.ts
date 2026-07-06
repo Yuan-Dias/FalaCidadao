@@ -1,5 +1,5 @@
 import { db } from '../config/firebase.js';
-import type {Demanda} from "../models/demandaModel.js";
+import type { Demanda } from "../models/demandaModel.js";
 
 export const salvarDemanda = async (demanda: Demanda): Promise<void> => {
     await db.collection('demandas').add(demanda);
@@ -20,8 +20,7 @@ export const buscarPorProtocoloECpf = async (
     const doc = snapshot.docs[0];
     if (!doc) return null;
 
-    const data = doc.data() as Demanda;
-    return data;
+    return doc.data() as Demanda;
 };
 
 export const listarPorCpf = async (cpf: string): Promise<Demanda[]> => {
@@ -34,4 +33,30 @@ export const listarPorCpf = async (cpf: string): Promise<Demanda[]> => {
     const demandas: Demanda[] = [];
     snapshot.forEach(doc => demandas.push(doc.data() as Demanda));
     return demandas;
+};
+
+export const listarPorCpfPaginado = async (
+    cpf: string,
+    ultimoId?: string,
+    limite: number = 20
+): Promise<{ demandas: Demanda[]; proximoUltimoId: string | null }> => {
+    let query = db.collection('demandas')
+        .where('cpf', '==', cpf)
+        .orderBy('data_criacao', 'desc')
+        .limit(limite + 1);
+
+    if (ultimoId) {
+        const ultimoDoc = await db.collection('demandas').doc(ultimoId).get();
+        if (ultimoDoc.exists) {
+            query = query.startAfter(ultimoDoc);
+        }
+    }
+
+    const snapshot = await query.get();
+    const docs = snapshot.docs.slice(0, limite);
+    const temMais = snapshot.docs.length > limite;
+    const proximoUltimoId = temMais ? docs[docs.length - 1].id : null;
+
+    const demandas: Demanda[] = docs.map(doc => doc.data() as Demanda);
+    return { demandas, proximoUltimoId };
 };

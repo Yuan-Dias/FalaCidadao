@@ -1,9 +1,13 @@
 import { listarTodasDemandas, atualizarDemanda } from '../repositories/adminDemandaRepository.js';
 import type { AdminDemanda } from '../models/adminDemandaModel.js';
-import {registrarHistorico} from "./historicoService.js";
+import { registrarHistorico } from "./historicoService.js";
 
-export const obterTodasDemandas = async (filtros?: any): Promise<AdminDemanda[]> => {
-    return listarTodasDemandas(filtros);
+export const obterTodasDemandas = async (
+    filtros?: any,
+    ultimoId?: string,
+    limite?: number
+): Promise<{ demandas: AdminDemanda[]; proximoUltimoId: string | null }> => {
+    return listarTodasDemandas(filtros, ultimoId, limite);
 };
 
 export const atualizarDemandaAdmin = async (

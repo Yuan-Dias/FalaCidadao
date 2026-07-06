@@ -1,11 +1,9 @@
-import type { Request, Response } from 'express';
-import { db, auth } from '../config/firebase.js';
+import type { Request, Response, NextFunction } from 'express';
+import { db } from '../config/firebase.js';
+import logger from '../utils/logger.js';
+import { AppError } from '../utils/AppError.js';
 
-/**
- * Retorna dados consolidados para o dashboard.
- * Se o usuário for de uma secretaria, filtra apenas demandas do seu setor.
- */
-export const dashboard = async (req: Request, res: Response): Promise<void> => {
+export const dashboard = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
         const user = (req as any).user;
         let query: FirebaseFirestore.Query = db.collection('demandas');
@@ -30,15 +28,12 @@ export const dashboard = async (req: Request, res: Response): Promise<void> => {
             dados: { total, pendentes, emAnalise, emExecucao, resolvidas }
         });
     } catch (error) {
-        console.error('Erro no dashboard:', error);
-        res.status(500).json({ erro: 'Erro ao carregar dashboard.' });
+        logger.error('Erro no dashboard:', error);
+        next(error);
     }
 };
 
-/**
- * Retorna o perfil do administrador logado.
- */
-export const obterPerfil = async (req: Request, res: Response): Promise<void> => {
+export const obterPerfil = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
         const user = (req as any).user;
         res.json({
@@ -51,31 +46,24 @@ export const obterPerfil = async (req: Request, res: Response): Promise<void> =>
             }
         });
     } catch (error) {
-        res.status(500).json({ erro: 'Erro ao recuperar perfil.' });
+        logger.error('Erro ao recuperar perfil:', error);
+        next(error);
     }
 };
 
-/**
- * Altera a senha do administrador.
- * Requer a senha atual e a nova senha.
- * Utiliza a API REST do Firebase Auth para reautenticar e trocar a senha.
- */
-export const alterarSenha = async (req: Request, res: Response): Promise<void> => {
+export const alterarSenha = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
         const { senhaAtual, novaSenha } = req.body;
         if (!senhaAtual || !novaSenha) {
-            res.status(400).json({ erro: 'Senha atual e nova senha são obrigatórias.' });
-            return;
+            throw new AppError('Senha atual e nova senha são obrigatórias.', 400);
         }
 
         const email = (req as any).user.email;
         const apiKey = process.env.FIREBASE_API_KEY;
         if (!apiKey) {
-            res.status(500).json({ erro: 'Configuração da API Key não encontrada.' });
-            return;
+            throw new AppError('Configuração da API Key não encontrada.', 500);
         }
 
-        // 1. Reautenticar para verificar a senha atual
         const signInResponse = await fetch(
             `https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=${apiKey}`,
             {
@@ -86,11 +74,9 @@ export const alterarSenha = async (req: Request, res: Response): Promise<void> =
         );
         const signInData = await signInResponse.json();
         if (signInData.error) {
-            res.status(401).json({ erro: 'Senha atual incorreta.' });
-            return;
+            throw new AppError('Senha atual incorreta.', 401);
         }
 
-        // 2. Atualizar a senha
         const updateResponse = await fetch(
             `https://identitytoolkit.googleapis.com/v1/accounts:update?key=${apiKey}`,
             {
@@ -105,13 +91,12 @@ export const alterarSenha = async (req: Request, res: Response): Promise<void> =
         );
         const updateData = await updateResponse.json();
         if (updateData.error) {
-            res.status(400).json({ erro: 'Erro ao alterar senha. Tente uma senha mais forte.' });
-            return;
+            throw new AppError('Erro ao alterar senha. Tente uma senha mais forte.', 400);
         }
 
         res.json({ sucesso: true, mensagem: 'Senha alterada com sucesso.' });
     } catch (error) {
-        console.error('Erro ao alterar senha:', error);
-        res.status(500).json({ erro: 'Erro interno.' });
+        logger.error('Erro ao alterar senha:', error);
+        next(error);
     }
 };

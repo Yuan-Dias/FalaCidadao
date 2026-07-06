@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { authMiddleware } from '../middleware/authMiddleware.js';
 import { listarDemandas, editarDemanda } from '../controllers/adminDemandaController.js';
 import { dashboard, obterPerfil, alterarSenha } from '../controllers/adminController.js';
-import {atualizarPostagem, criarPostagem} from "../controllers/postagemController.js";
+import { atualizarPostagem, criarPostagem, listarPostagensAdmin } from "../controllers/postagemController.js";
 
 const router = Router();
 
@@ -82,12 +82,12 @@ router.get('/perfil', obterPerfil);
  */
 router.put('/perfil/senha', alterarSenha);
 
-// --- Demandas (já existentes) ---
+// --- Demandas ---
 /**
  * @swagger
  * /api/admin/demandas:
  *   get:
- *     summary: Lista todas as demandas (com filtros opcionais)
+ *     summary: Lista todas as demandas (com filtros opcionais e paginação)
  *     tags: [Administração]
  *     security:
  *       - bearerAuth: []
@@ -96,7 +96,7 @@ router.put('/perfil/senha', alterarSenha);
  *         name: status
  *         schema:
  *           type: string
- *         description: Filtrar por status (Pendente, Em análise, etc.)
+ *         description: Filtrar por status
  *       - in: query
  *         name: setor
  *         schema:
@@ -112,9 +112,19 @@ router.put('/perfil/senha', alterarSenha);
  *         schema:
  *           type: string
  *           format: date
+ *       - in: query
+ *         name: ultimoId
+ *         schema:
+ *           type: string
+ *         description: ID do último documento da página anterior
+ *       - in: query
+ *         name: limite
+ *         schema:
+ *           type: integer
+ *         description: Itens por página (padrão 20)
  *     responses:
  *       200:
- *         description: Lista de demandas (sem CPF)
+ *         description: Lista paginada de demandas (sem CPF)
  */
 router.get('/demandas', listarDemandas);
 
@@ -152,6 +162,32 @@ router.get('/demandas', listarDemandas);
  *         description: Demanda não encontrada
  */
 router.patch('/demandas/:id', editarDemanda);
+
+// --- Postagens ---
+/**
+ * @swagger
+ * /api/admin/postagens:
+ *   get:
+ *     summary: Lista todas as postagens (admin, paginado)
+ *     tags: [Administração]
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - in: query
+ *         name: ultimoId
+ *         schema:
+ *           type: string
+ *         description: ID do último item da página anterior
+ *       - in: query
+ *         name: limite
+ *         schema:
+ *           type: integer
+ *         description: Itens por página (padrão 20)
+ *     responses:
+ *       200:
+ *         description: Lista paginada de postagens
+ */
+router.get('/postagens', listarPostagensAdmin);
 
 /**
  * @swagger

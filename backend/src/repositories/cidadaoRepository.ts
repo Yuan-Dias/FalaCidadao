@@ -16,6 +16,12 @@ export const buscarPorCpf = async (cpf: string): Promise<Cidadao | null> => {
     return { uuid: doc.id, ...doc.data() } as Cidadao;
 };
 
+export const buscarCpfPorUuid = async (uuid: string): Promise<string | null> => {
+    const doc = await db.collection('cidadaos').doc(uuid).get();
+    if (!doc.exists) return null;
+    return doc.data()?.cpf ?? null;
+};
+
 export const salvarCidadao = async (uuid: string, cpf: string): Promise<void> => {
     await db.collection('cidadaos').doc(uuid).set({
         cpf,

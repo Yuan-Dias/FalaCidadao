@@ -1,36 +1,7 @@
 import { Router } from 'express';
-import {criarDemanda, buscarDemanda, listarDemandas, obterHistoricoDemanda} from '../controllers/demandaController.js';
+import { criarDemanda, buscarDemanda, listarDemandas, obterHistoricoDemanda } from '../controllers/demandaController.js';
 
 const router = Router();
-
-/**
- * @swagger
- * /api/demandas/{id}/historico:
- *   get:
- *     summary: Obtém o histórico de atualizações de uma demanda
- *     tags: [Demandas]
- *     parameters:
- *       - in: path
- *         name: id
- *         required: true
- *         schema:
- *           type: string
- *         description: ID do documento da demanda no Firestore
- *       - in: query
- *         name: cpf
- *         required: true
- *         schema:
- *           type: string
- *         description: CPF do solicitante (para autorização)
- *     responses:
- *       200:
- *         description: Lista de entradas do histórico
- *       403:
- *         description: CPF não autorizado para esta demanda
- *       404:
- *         description: Demanda não encontrada
- */
-router.get('/:id/historico', obterHistoricoDemanda);
 
 /**
  * @swagger
@@ -60,10 +31,8 @@ router.get('/:id/historico', obterHistoricoDemanda);
  *                 description: CPF do cidadão
  *               descricao:
  *                 type: string
- *                 description: Descrição do problema
  *               fotoUrl:
  *                 type: string
- *                 description: URL da foto (opcional)
  *               latitude:
  *                 type: number
  *               longitude:
@@ -80,20 +49,34 @@ router.post('/', criarDemanda);
  * @swagger
  * /api/demandas/cidadao:
  *   get:
- *     summary: Lista todas as demandas de um cidadão (por CPF)
+ *     summary: Lista todas as demandas de um cidadão (por CPF ou UUID), com paginação
  *     tags: [Demandas]
  *     parameters:
  *       - in: query
  *         name: cpf
- *         required: true
  *         schema:
  *           type: string
- *         description: CPF do cidadão
+ *         description: CPF do cidadão (opcional se UUID for enviado)
+ *       - in: query
+ *         name: uuid
+ *         schema:
+ *           type: string
+ *         description: UUID do cidadão (opcional se CPF for enviado)
+ *       - in: query
+ *         name: ultimoId
+ *         schema:
+ *           type: string
+ *         description: ID do último documento da página anterior
+ *       - in: query
+ *         name: limite
+ *         schema:
+ *           type: integer
+ *         description: Itens por página (padrão 20)
  *     responses:
  *       200:
  *         description: Lista de demandas
  *       400:
- *         description: CPF não informado
+ *         description: CPF ou UUID não informado
  */
 router.get('/cidadao', listarDemandas);
 
@@ -101,7 +84,7 @@ router.get('/cidadao', listarDemandas);
  * @swagger
  * /api/demandas/{protocolo}:
  *   get:
- *     summary: Busca uma demanda específica por protocolo e CPF
+ *     summary: Busca uma demanda específica por protocolo e identificação do cidadão
  *     tags: [Demandas]
  *     parameters:
  *       - in: path
@@ -112,10 +95,14 @@ router.get('/cidadao', listarDemandas);
  *         description: Número do protocolo
  *       - in: query
  *         name: cpf
- *         required: true
  *         schema:
  *           type: string
- *         description: CPF do solicitante
+ *         description: CPF do solicitante (opcional se UUID for enviado)
+ *       - in: query
+ *         name: uuid
+ *         schema:
+ *           type: string
+ *         description: UUID do solicitante (opcional se CPF for enviado)
  *     responses:
  *       200:
  *         description: Demanda encontrada
@@ -123,5 +110,36 @@ router.get('/cidadao', listarDemandas);
  *         description: Demanda não encontrada
  */
 router.get('/:protocolo', buscarDemanda);
+
+/**
+ * @swagger
+ * /api/demandas/{id}/historico:
+ *   get:
+ *     summary: Obtém o histórico de atualizações de uma demanda
+ *     tags: [Demandas]
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         schema:
+ *           type: string
+ *         description: ID do documento da demanda no Firestore
+ *       - in: query
+ *         name: cpf
+ *         schema:
+ *           type: string
+ *         description: CPF do solicitante (opcional se UUID for enviado)
+ *       - in: query
+ *         name: uuid
+ *         schema:
+ *           type: string
+ *         description: UUID do solicitante (opcional se CPF for enviado)
+ *     responses:
+ *       200:
+ *         description: Lista de entradas do histórico
+ *       404:
+ *         description: Demanda não encontrada
+ */
+router.get('/:id/historico', obterHistoricoDemanda);
 
 export default router;

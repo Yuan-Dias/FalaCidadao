@@ -1,47 +1,51 @@
-import type { Request, Response } from 'express';
+import type { Request, Response, NextFunction } from 'express';
 import { db } from '../config/firebase.js';
+import logger from '../utils/logger.js';
+import { AppError } from '../utils/AppError.js';
+import { obterPostagens } from '../services/postagemService.js';
 
-/**
- * Lista as últimas postagens (acesso público).
- * Suporta parâmetro opcional `limite` (padrão 20).
- */
-export const listarPostagens = async (req: Request, res: Response): Promise<void> => {
+export const listarPostagens = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
-        const limiteRaw = req.query.limite;
-        let limite = 20;
-        if (typeof limiteRaw === 'string') {
-            const parsed = parseInt(limiteRaw, 10);
-            if (!isNaN(parsed) && parsed > 0) limite = parsed;
-        }
+        const limite = parseInt(req.query.limite as string) || 20;
+        const ultimoId = req.query.ultimoId as string | undefined;
 
-        const snapshot = await db.collection('postagens')
-            .orderBy('data_publicacao', 'desc')
-            .limit(limite)
-            .get();
+        const { postagens, proximoUltimoId } = await obterPostagens(limite, ultimoId);
 
-        const postagens = snapshot.docs.map(doc => ({
-            id: doc.id,
-            ...doc.data()
-        }));
-
-        res.json({ sucesso: true, quantidade: postagens.length, dados: postagens });
+        res.json({
+            sucesso: true,
+            quantidade: postagens.length,
+            proximoUltimoId,
+            dados: postagens
+        });
     } catch (error) {
-        console.error('Erro ao listar postagens:', error);
-        res.status(500).json({ erro: 'Erro interno.' });
+        logger.error('Erro ao listar postagens:', error);
+        next(error);
     }
 };
 
-/**
- * Cria uma nova postagem (apenas admin).
- * Campos obrigatórios: titulo, conteudo.
- * Opcional: protocolo (para vincular a uma demanda).
- */
-export const criarPostagem = async (req: Request, res: Response): Promise<void> => {
+export const listarPostagensAdmin = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+    try {
+        const limite = parseInt(req.query.limite as string) || 20;
+        const ultimoId = req.query.ultimoId as string | undefined;
+
+        const { postagens, proximoUltimoId } = await obterPostagens(limite, ultimoId);
+
+        res.json({
+            sucesso: true,
+            quantidade: postagens.length,
+            proximoUltimoId,
+            dados: postagens
+        });
+    } catch (error) {
+        next(error);
+    }
+};
+
+export const criarPostagem = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
         const { titulo, conteudo, protocolo } = req.body;
         if (!titulo || !conteudo) {
-            res.status(400).json({ erro: 'Título e conteúdo são obrigatórios.' });
-            return;
+            throw new AppError('Título e conteúdo são obrigatórios.', 400);
         }
 
         const autor = (req as any).user.email;
@@ -60,20 +64,16 @@ export const criarPostagem = async (req: Request, res: Response): Promise<void> 
             id: docRef.id
         });
     } catch (error) {
-        console.error('Erro ao criar postagem:', error);
-        res.status(500).json({ erro: 'Erro interno.' });
+        logger.error('Erro ao criar postagem:', error);
+        next(error);
     }
 };
 
-/**
- * Atualiza uma postagem existente (apenas admin).
- */
-export const atualizarPostagem = async (req: Request, res: Response): Promise<void> => {
+export const atualizarPostagem = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
         const idRaw = req.params.id;
         if (!idRaw || typeof idRaw !== 'string' || idRaw.trim() === '') {
-            res.status(400).json({ erro: 'ID inválido ou ausente.' });
-            return;
+            throw new AppError('ID inválido ou ausente.', 400);
         }
         const id = idRaw;
 
@@ -85,14 +85,13 @@ export const atualizarPostagem = async (req: Request, res: Response): Promise<vo
         if (protocolo !== undefined) atualizacoes.protocolo = protocolo;
 
         if (Object.keys(atualizacoes).length === 0) {
-            res.status(400).json({ erro: 'Nenhum campo para atualizar.' });
-            return;
+            throw new AppError('Nenhum campo para atualizar.', 400);
         }
 
         await db.collection('postagens').doc(id).update(atualizacoes);
         res.json({ sucesso: true, mensagem: 'Postagem atualizada.' });
     } catch (error) {
-        console.error('Erro ao atualizar postagem:', error);
-        res.status(500).json({ erro: 'Erro interno.' });
+        logger.error('Erro ao atualizar postagem:', error);
+        next(error);
     }
 };

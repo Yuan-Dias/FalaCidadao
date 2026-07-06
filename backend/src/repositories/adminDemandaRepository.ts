@@ -1,12 +1,16 @@
 import { db } from '../config/firebase.js';
 import type { AdminDemanda } from '../models/adminDemandaModel.js';
 
-export const listarTodasDemandas = async (filtros?: {
-    status?: string;
-    setor?: string;
-    dataInicio?: string;
-    dataFim?: string;
-}): Promise<AdminDemanda[]> => {
+export const listarTodasDemandas = async (
+    filtros?: {
+        status?: string;
+        setor?: string;
+        dataInicio?: string;
+        dataFim?: string;
+    },
+    ultimoId?: string,
+    limite: number = 20
+): Promise<{ demandas: AdminDemanda[]; proximoUltimoId: string | null }> => {
     let query: FirebaseFirestore.Query = db.collection('demandas');
 
     if (filtros?.status) query = query.where('status', '==', filtros.status);
@@ -14,10 +18,21 @@ export const listarTodasDemandas = async (filtros?: {
     if (filtros?.dataInicio) query = query.where('data_criacao', '>=', filtros.dataInicio);
     if (filtros?.dataFim) query = query.where('data_criacao', '<=', filtros.dataFim);
 
-    query = query.orderBy('data_criacao', 'desc').limit(200);
-    const snapshot = await query.get();
+    query = query.orderBy('data_criacao', 'desc').limit(limite + 1);
 
-    return snapshot.docs.map(doc => {
+    if (ultimoId) {
+        const ultimoDoc = await db.collection('demandas').doc(ultimoId).get();
+        if (ultimoDoc.exists) {
+            query = query.startAfter(ultimoDoc);
+        }
+    }
+
+    const snapshot = await query.get();
+    const docs = snapshot.docs.slice(0, limite);
+    const temMais = snapshot.docs.length > limite;
+    const proximoUltimoId = temMais ? docs[docs.length - 1].id : null;
+
+    const demandas: AdminDemanda[] = docs.map(doc => {
         const data = doc.data();
         return {
             id: doc.id,
@@ -31,6 +46,8 @@ export const listarTodasDemandas = async (filtros?: {
             data_criacao: data.data_criacao,
         };
     });
+
+    return { demandas, proximoUltimoId };
 };
 
 export const atualizarDemanda = async (

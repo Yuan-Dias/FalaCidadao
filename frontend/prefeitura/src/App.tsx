@@ -1,14 +1,28 @@
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import LoginGestao from './pages/Login_gestao'; 
 import RecuperarSenha from './pages/Recup_senha'; 
+import HomeGestor from './pages/Home_gestor'; 
+import DemandasGestor from './pages/Demandas_gestor';
+import PostagensGestor from './pages/Postagens_gestor';
+
 
 export default function App() {
   return (
     <BrowserRouter>
       <Routes>
+        {/* Redirecionamento Inicial e Autenticação */}
         <Route path="/" element={<Navigate to="/login" replace />} />
         <Route path="/login" element={<LoginGestao />} />
         <Route path="/recuperar-senha" element={<RecuperarSenha />} />
+
+        {/* Rotas da Prefeitura (Gestão) */}
+        <Route path="/home-gestor" element={<HomeGestor />} />
+        <Route path="/demandas-gestor" element={<DemandasGestor />} />
+        <Route path="/postagens-gestor" element={<PostagensGestor />} />
+       
+
+        {/* Redirecionamento caso alguém navegue para /home */}
+        <Route path="/home" element={<Navigate to="/home-gestor" replace />} />
       </Routes>
     </BrowserRouter>
   );

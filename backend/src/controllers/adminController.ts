@@ -6,26 +6,54 @@ import { AppError } from '../utils/AppError.js';
 export const dashboard = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
         const user = (req as any).user;
+        const setorQuery = req.query.setor;
+        const dataInicio = req.query.dataInicio;
+        const dataFim = req.query.dataFim;
+
         let query: FirebaseFirestore.Query = db.collection('demandas');
         if (user.tipo === 'secretaria' && user.setor) {
             query = query.where('setor', '==', user.setor);
+        } else if (typeof setorQuery === 'string' && setorQuery !== 'Todos' && setorQuery.trim() !== '') {
+            query = query.where('setor', '==', setorQuery.trim());
         }
 
-        const snapshot = await query.get();
-        let total = 0, pendentes = 0, emAnalise = 0, emExecucao = 0, resolvidas = 0;
+        if (typeof dataInicio === 'string' && dataInicio.trim() !== '') {
+            query = query.where('data_criacao', '>=', dataInicio.trim());
+        }
+        if (typeof dataFim === 'string' && dataFim.trim() !== '') {
+            query = query.where('data_criacao', '<=', dataFim.trim());
+        }
 
-        snapshot.forEach(doc => {
-            total++;
-            const status = doc.data().status;
-            if (status === 'Pendente') pendentes++;
-            else if (status === 'Em análise') emAnalise++;
-            else if (status === 'Em execução') emExecucao++;
-            else if (status === 'Resolvido') resolvidas++;
-        });
+        // Agregações nativas com suporte tanto a valores canônicos quanto a documentos legados
+        const [totalSnap, pendentesSnap, emAnaliseSnap, emExecucaoSnap, resolvidasSnap] = await Promise.all([
+            query.count().get(),
+            query.where('status', 'in', ['Pendente', 'Registrada', 'pendente', 'registrada', 'Aberta', 'aberta']).count().get(),
+            query.where('status', 'in', ['Em análise', 'Em analise', 'em análise', 'em analise']).count().get(),
+            query.where('status', 'in', ['Em execução', 'Em andamento', 'em andamento', 'em execucao', 'Em Execução']).count().get(),
+            query.where('status', 'in', ['Resolvido', 'Resolvida', 'resolvido', 'resolvida', 'Concluída', 'concluida']).count().get(),
+        ]);
+
+        const total = totalSnap.data().count;
+        const pendentes = pendentesSnap.data().count;
+        const emAnalise = emAnaliseSnap.data().count;
+        const emExecucao = emExecucaoSnap.data().count;
+        const resolvidas = resolvidasSnap.data().count;
 
         res.json({
             sucesso: true,
-            dados: { total, pendentes, emAnalise, emExecucao, resolvidas }
+            totalDemandas: total,
+            pendentes,
+            emAndamento: emExecucao,
+            resolvidas,
+            dados: {
+                total,
+                totalDemandas: total,
+                pendentes,
+                emAnalise,
+                emExecucao,
+                emAndamento: emExecucao,
+                resolvidas,
+            }
         });
     } catch (error) {
         logger.error('Erro no dashboard:', error);

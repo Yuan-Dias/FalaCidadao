@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { login } from '../controllers/authController.js';
+import { login, recuperarSenha } from '../controllers/authController.js';
 
 const router = Router();
 
@@ -7,7 +7,7 @@ const router = Router();
  * @swagger
  * tags:
  *   name: Autenticação
- *   description: Login de administradores
+ *   description: Login e recuperação de senha de administradores
  */
 
 /**
@@ -39,5 +39,31 @@ const router = Router();
  *         description: Credenciais inválidas
  */
 router.post('/login', login);
+
+/**
+ * @swagger
+ * /api/auth/recuperar-senha:
+ *   post:
+ *     summary: Solicita link/código para redefinição de senha
+ *     tags: [Autenticação]
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required:
+ *               - email
+ *             properties:
+ *               email:
+ *                 type: string
+ *                 format: email
+ *     responses:
+ *       200:
+ *         description: Instruções enviadas (resposta genérica para prevenir enumeração)
+ *       400:
+ *         description: E-mail inválido ou não informado
+ */
+router.post('/recuperar-senha', recuperarSenha);
 
 export default router;

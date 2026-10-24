@@ -1,6 +1,11 @@
 import { Router } from 'express';
 import { authMiddleware } from '../middleware/authMiddleware.js';
-import { listarDemandas, editarDemanda } from '../controllers/adminDemandaController.js';
+import {
+    listarDemandas,
+    obterDemanda,
+    obterHistoricoDemandaAdmin,
+    editarDemanda
+} from '../controllers/adminDemandaController.js';
 import { dashboard, obterPerfil, alterarSenha } from '../controllers/adminController.js';
 import { atualizarPostagem, criarPostagem, listarPostagensAdmin } from "../controllers/postagemController.js";
 
@@ -34,6 +39,24 @@ router.use(authMiddleware);
  *     tags: [Administração]
  *     security:
  *       - bearerAuth: []
+ *     parameters:
+ *       - in: query
+ *         name: setor
+ *         schema:
+ *           type: string
+ *         description: Filtrar por setor (apenas para gestores)
+ *       - in: query
+ *         name: dataInicio
+ *         schema:
+ *           type: string
+ *           format: date
+ *         description: Data inicial do período
+ *       - in: query
+ *         name: dataFim
+ *         schema:
+ *           type: string
+ *           format: date
+ *         description: Data final do período
  *     responses:
  *       200:
  *         description: Objeto com contagens (total, pendentes, em análise, etc.)
@@ -96,7 +119,7 @@ router.put('/perfil/senha', alterarSenha);
  *         name: status
  *         schema:
  *           type: string
- *         description: Filtrar por status
+ *         description: Filtrar por status (ex. Pendente, Em andamento, Resolvida)
  *       - in: query
  *         name: setor
  *         schema:
@@ -130,6 +153,52 @@ router.get('/demandas', listarDemandas);
 
 /**
  * @swagger
+ * /api/admin/demandas/{id}/historico:
+ *   get:
+ *     summary: Obtém a linha do tempo e histórico de atualizações de uma demanda
+ *     tags: [Administração]
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         schema:
+ *           type: string
+ *         description: ID do documento da demanda
+ *     responses:
+ *       200:
+ *         description: Lista cronológica de atualizações da demanda
+ *       404:
+ *         description: Demanda não encontrada
+ */
+router.get('/demandas/:id/historico', obterHistoricoDemandaAdmin);
+
+/**
+ * @swagger
+ * /api/admin/demandas/{id}:
+ *   get:
+ *     summary: Obtém os detalhes completos de uma demanda específica
+ *     tags: [Administração]
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         schema:
+ *           type: string
+ *         description: ID do documento da demanda
+ *     responses:
+ *       200:
+ *         description: Dados detalhados da demanda
+ *       404:
+ *         description: Demanda não encontrada
+ */
+router.get('/demandas/:id', obterDemanda);
+
+/**
+ * @swagger
  * /api/admin/demandas/{id}:
  *   patch:
  *     summary: Atualiza uma demanda (status, setor, descrição)
@@ -151,13 +220,18 @@ router.get('/demandas', listarDemandas);
  *             properties:
  *               status:
  *                 type: string
+ *                 description: Novo status (Pendente, Em andamento/Em execução, Resolvida/Resolvido)
  *               setor:
  *                 type: string
+ *                 description: Setor responsável
  *               descricao:
  *                 type: string
+ *                 description: Descrição ajustada
  *     responses:
  *       200:
- *         description: Demanda atualizada
+ *         description: Demanda atualizada com registro em histórico
+ *       400:
+ *         description: Nenhum campo informado ou dados inválidos
  *       404:
  *         description: Demanda não encontrada
  */

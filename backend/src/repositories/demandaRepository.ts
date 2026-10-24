@@ -1,8 +1,20 @@
 import { db } from '../config/firebase.js';
 import type { Demanda } from "../models/demandaModel.js";
 
-export const salvarDemanda = async (demanda: Demanda): Promise<void> => {
-    await db.collection('demandas').add(demanda);
+export const salvarDemanda = async (demanda: Demanda): Promise<string> => {
+    const docRef = db.collection('demandas').doc();
+    const histRef = docRef.collection('historico').doc();
+    const batch = db.batch();
+
+    batch.set(docRef, demanda);
+    batch.set(histRef, {
+        data: demanda.data_criacao,
+        acao: 'Demanda registrada',
+        autor: 'Cidadão'
+    });
+
+    await batch.commit();
+    return docRef.id;
 };
 
 export const buscarPorProtocoloECpf = async (

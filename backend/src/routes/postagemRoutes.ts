@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { listarPostagens } from '../controllers/postagemController.js';
+import { listarPostagens, obterPostagemPorId } from '../controllers/postagemController.js';
 
 /**
  * @swagger
@@ -31,5 +31,26 @@ const router = Router();
  *         description: Lista de postagens com paginação
  */
 router.get('/', listarPostagens);
+
+/**
+ * @swagger
+ * /api/postagens/{id}:
+ *   get:
+ *     summary: Obtém os detalhes de uma postagem específica
+ *     tags: [Postagens]
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         schema:
+ *           type: string
+ *         description: ID da postagem
+ *     responses:
+ *       200:
+ *         description: Dados detalhados da postagem
+ *       404:
+ *         description: Postagem não encontrada
+ */
+router.get('/:id', obterPostagemPorId);
 
 export default router;

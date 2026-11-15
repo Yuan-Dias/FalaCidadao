@@ -1,6 +1,7 @@
 import type { Request, Response, NextFunction } from 'express';
 import logger from '../utils/logger.js';
 import { AppError } from '../utils/AppError.js';
+import { renovarSessaoFirebase, validarCredenciaisSessao } from '../services/sessaoService.js';
 
 export const login = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
@@ -28,9 +29,35 @@ export const login = async (req: Request, res: Response, next: NextFunction): Pr
             throw new AppError('Credenciais inválidas.', 401);
         }
 
-        res.status(200).json({ sucesso: true, token: data.idToken });
+        const sessao = validarCredenciaisSessao(
+            data.idToken,
+            data.refreshToken,
+            data.expiresIn
+        );
+        res.setHeader('Cache-Control', 'no-store');
+        res.status(200).json({ sucesso: true, ...sessao });
     } catch (error) {
         logger.error('Erro no login:', error);
+        next(error);
+    }
+};
+
+export const renovarSessao = async (
+    req: Request,
+    res: Response,
+    next: NextFunction
+): Promise<void> => {
+    res.setHeader('Cache-Control', 'no-store');
+
+    try {
+        const refreshToken: unknown = req.body?.refreshToken;
+        if (typeof refreshToken !== 'string' || !refreshToken.trim()) {
+            throw new AppError('Credencial de renovação é obrigatória.', 400);
+        }
+
+        const sessao = await renovarSessaoFirebase(refreshToken);
+        res.status(200).json({ sucesso: true, ...sessao });
+    } catch (error) {
         next(error);
     }
 };

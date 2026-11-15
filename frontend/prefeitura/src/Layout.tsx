@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
+import { limparSessao } from './services/sessao';
 
 interface LayoutProps {
   children: React.ReactNode;
@@ -8,6 +9,19 @@ interface LayoutProps {
 export const Layout: React.FC<LayoutProps> = ({ children }) => {
   const navigate = useNavigate();
   const location = useLocation();
+
+  const handleSair = () => {
+    try {
+      limparSessao();
+    } catch {
+      window.alert(
+        'Não foi possível encerrar sua sessão. Verifique as configurações de armazenamento do navegador.'
+      );
+      return;
+    }
+
+    navigate('/login', { replace: true });
+  };
 
   // Estado para controlar se o menu lateral está recolhido/compacto
   const [menuRecolhido, setMenuRecolhido] = useState(false);
@@ -142,7 +156,7 @@ export const Layout: React.FC<LayoutProps> = ({ children }) => {
         {/* BOTÃO SAIR */}
         <div className="pt-6 border-t border-slate-800">
           <button
-            onClick={() => navigate('/login')}
+            onClick={handleSair}
             title={menuRecolhido ? 'Sair' : undefined}
             className={`w-full flex items-center gap-3 px-3.5 py-3 rounded-xl font-bold text-xs text-slate-300 hover:bg-rose-600/20 hover:text-rose-400 transition-colors ${
               menuRecolhido ? 'justify-center' : 'justify-start'

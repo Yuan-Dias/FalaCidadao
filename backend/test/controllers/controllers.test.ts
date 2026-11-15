@@ -23,7 +23,13 @@ import { AppError } from '../../src/utils/AppError.js';
 function createMockRes() {
     let statusCode = 200;
     let jsonBody: any = null;
+    const headers = new Map<string, string>();
     const res: any = {
+        setHeader(name: string, value: string) {
+            headers.set(name.toLowerCase(), value);
+            return res;
+        },
+        getHeader: (name: string) => headers.get(name.toLowerCase()),
         status(code: number) {
             statusCode = code;
             return res;
@@ -140,7 +146,11 @@ describe('Controllers & Middlewares - Contratos de Validação e Segurança', ()
         it('login com credenciais válidas deve retornar 200 e token JWT', async () => {
             const originalFetch = globalThis.fetch;
             globalThis.fetch = async () => ({
-                json: async () => ({ idToken: 'token-jwt-valido-123' })
+                json: async () => ({
+                    idToken: 'token-jwt-valido-123',
+                    refreshToken: 'refresh-de-teste',
+                    expiresIn: '3600'
+                })
             }) as any;
 
             try {
@@ -153,7 +163,13 @@ describe('Controllers & Middlewares - Contratos de Validação e Segurança', ()
 
                 assert.strictEqual(erroCapturado, null);
                 assert.strictEqual(res.getStatusCode(), 200);
-                assert.deepStrictEqual(res.getJson(), { sucesso: true, token: 'token-jwt-valido-123' });
+                assert.deepStrictEqual(res.getJson(), {
+                    sucesso: true,
+                    token: 'token-jwt-valido-123',
+                    refreshToken: 'refresh-de-teste',
+                    expiresIn: 3600
+                });
+                assert.strictEqual(res.getHeader('Cache-Control'), 'no-store');
             } finally {
                 globalThis.fetch = originalFetch;
             }

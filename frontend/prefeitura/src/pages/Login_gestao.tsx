@@ -1,5 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { autenticarPrefeitura } from '../services/authService';
+import { limparSessao, salvarSessao } from '../services/sessao';
+import { guardarLogin, lerLoginLembrado } from '../services/lembrarLogin';
 
 import fundoLogin from '../assets/fundo_login.png';
 import logoImg from '../assets/logo.png';
@@ -26,41 +29,45 @@ export default function LoginGestao() {
     return () => window.removeEventListener('resize', handleResize);
   }, []);
 
+  // Preenche com o último login lembrado, sem apagar o que o usuário já começou a digitar.
+  useEffect(() => {
+    let ativo = true;
+    lerLoginLembrado().then((lembrado) => {
+      if (!ativo || !lembrado) return;
+      setEmail((atual) => atual || lembrado.email);
+      setSenha((atual) => atual || lembrado.senha);
+      setLembrar(true);
+    });
+    return () => {
+      ativo = false;
+    };
+  }, []);
+
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (loading) return;
     setErro('');
     setLoading(true);
 
     try {
-      const response = await fetch('http://localhost:8080/api/auth/login', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({ email, senha }),
-      });
+      try {
+        limparSessao();
+      } catch {
+        throw new Error('O navegador não permitiu acessar sua sessão. Verifique as configurações de armazenamento.');
+      }
 
-      if (response.ok) {
-        const data = await response.json();
-        if (data.token) {
-          localStorage.setItem('token', data.token);
-        }
-        navigate('/home');
-      } else if (response.status === 401) {
-        setErro('Credenciais inválidas. Verifique seu e-mail e senha.');
-      } else {
-        setErro('Erro ao realizar login. Tente novamente mais tarde.');
+      const sessao = await autenticarPrefeitura(email, senha);
+
+      try {
+        salvarSessao(sessao, lembrar);
+      } catch {
+        throw new Error('O navegador não permitiu salvar sua sessão. Verifique as configurações de armazenamento.');
       }
+
+      void guardarLogin(email, senha, lembrar);
+      navigate('/home-gestor', { replace: true });
     } catch (error) {
-      console.warn('Backend indisponível. Executando simulação de teste:', error);
-      
-      // Fallback para permitir testes locais mesmo com a API offline
-      if (email === 'user@example.com' && senha === 'string') {
-        localStorage.setItem('token', 'mock-jwt-token-123456');
-        navigate('/home');
-      } else {
-        setErro('Servidor offline. Para testar sem backend, use user@example.com e a senha string.');
-      }
+      setErro(error instanceof Error ? error.message : 'Não foi possível realizar o login. Tente novamente.');
     } finally {
       setLoading(false);
     }
@@ -155,13 +162,15 @@ export default function LoginGestao() {
           <h2 style={styles.cardTitle}>Entrar na plataforma</h2>
           <p style={styles.cardSubtitle}>Use seu e-mail e senha para acessar</p>
 
-          {erro && <div style={styles.errorAlert}>{erro}</div>}
+          {erro && <div role="alert" style={styles.errorAlert}>{erro}</div>}
 
           <form onSubmit={handleLogin} style={styles.form}>
             <div style={styles.inputGroup}>
               <label style={styles.label}>E-mail:</label>
               <input
                 type="email"
+                name="email"
+                autoComplete="username"
                 placeholder="Digite seu e-mail..."
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
@@ -174,6 +183,8 @@ export default function LoginGestao() {
               <label style={styles.label}>Senha:</label>
               <input
                 type="password"
+                name="senha"
+                autoComplete="current-password"
                 placeholder="Digite sua senha..."
                 value={senha}
                 onChange={(e) => setSenha(e.target.value)}

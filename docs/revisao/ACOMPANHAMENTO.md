@@ -1,0 +1,287 @@
+# Guia de bordo da revisão — Fala Cidadão
+
+Atualizado em 10/11/2026. A lista original do usuário é a referência de escopo.
+
+A análise anexada pelo usuário foi preservada em [DIAGNOSTICO_INICIAL.md](DIAGNOSTICO_INICIAL.md). Ela é a referência do diagnóstico; este guia registra a evolução sem tratar problemas já corrigidos ou capacidades já presentes na base do Yuan como ausentes.
+
+## Resumo da entrega atual
+
+**Correções funcionais realizadas até agora: login real da prefeitura, remoção do token local nos dois botões de saída e contrato de renovação no backend.** A base de trabalho também foi sincronizada e preparada. Lembrar de mim, renovação automática no frontend, proteção das páginas e permissões por setor continuam pendentes.
+
+| Frente | O que já fizemos | Situação |
+| --- | --- | --- |
+| Diagnóstico | Inspecionamos os dois frontends, o backend, as rotas e os contratos; identificamos mocks, ações visuais e decisões pendentes | Diagnóstico entregue; cada conclusão deve ser confirmada novamente no fluxo que for autorizado |
+| Base Git | Buscamos o remoto, sincronizamos a main e selecionamos a versão mais recente do Yuan em uma branch de trabalho separada | Concluído, com arquivos locais preservados |
+| Ambiente da prefeitura | Instalamos as versões do package-lock.json, sem atualizar dependências | Dependência de roteamento restaurada; build completo ainda possui dois bloqueios anteriores no Perfil |
+| Login real | Corrigimos destino da API, retiramos fallback fictício, exigimos token confirmado e consultamos o perfil administrativo antes de entrar | Implementado e testado no navegador com conta real |
+| Renovação no backend | Login devolve refreshToken/expiresIn; POST /api/auth/renovar usa o Firebase existente | Implementado; duas renovações reais aprovadas e tokens aceitos no perfil. Integração automática no frontend pendente |
+| Validação de e-mail | Confirmamos a validação nativa já existente e passamos a remover espaços externos antes do envio | Parcial no requisito global: validação de entrada no backend ainda deve ser revisada |
+| Sessão/permissões | Token é enviado à consulta de perfil do login; os dois botões Sair removem o token local | Parcial: navegador confirmou que Voltar e URL direta ainda abrem telas com mocks após sair; proteção de páginas e isolamento por setor pendentes |
+| Documentação | Os 35 requisitos originais estão relacionados às 12 partes; decisões e verificações estão registradas aqui | Este documento será atualizado a cada alteração |
+
+Nenhum commit, push ou publicação foi realizado. As mudanças do backend presentes no commit do Yuan são a base escolhida, não correções implementadas por esta revisão.
+
+## Formato obrigatório de cada próxima entrega
+
+A cada alteração autorizada, atualizar este guia e entregar um resumo na conversa contendo:
+
+1. Identificador/data, parte autorizada e IDs dos requisitos abrangidos.
+2. Problema: "Precisamos corrigir X porque acontece Y, causando Z". Informar se foi reproduzido em execução ou confirmado apenas no código.
+3. Causa, arquivos/funções e caminho dos dados antes da correção.
+4. O que mudou, por quê e quais arquivos foram alterados; explicar as funções pequenas ou todos os trechos modificados.
+5. Caminho dos dados depois da correção, incluindo API e persistência quando existirem.
+6. Verificações: o que passou, falhou e não pôde ser testado; diferenciar testes automatizados, HTTP real e navegador.
+7. Roteiro de teste manual e evidências disponíveis.
+8. Requisitos atendidos, parcialmente atendidos e pendentes, sem declarar uma parte inteira concluída por uma correção isolada.
+9. Decisões necessárias e próxima parte sugerida; aguardar revisão/autorização antes de avançar.
+
+Antes de implementar cada parte, mostrar na conversa o código atual e o código proposto, explicar o funcionamento e aguardar autorização. Após cada alteração funcional, abrir o navegador e testar como usuário, incluindo tentativas de erro relacionadas ao fluxo autorizado. Registrar os caminhos percorridos, resultados e evidências; se houver impedimento, descrevê-lo sem afirmar validação em funcionamento. Não ampliar a implementação para corrigir os problemas descobertos sem autorização.
+
+Não repetir senhas, tokens ou credenciais neste relatório. Documentar os resultados dos testes sem armazenar esses valores.
+
+## Base e forma de trabalho
+
+- Base escolhida pelo usuário: versão mais recente desenvolvida pelo Yuan.
+- Referência confirmada no remoto: `origin/backend`, commit `89642fc1bd88b9693104caba971b080750fc8fa6`, de 23/10/2026 às 22h50 (UTC−03).
+- Branch de trabalho: `codex/revisao-login-prefeitura`. A `main` foi preservada.
+- Antes de cada correção: explicar problema, efeito para o usuário, evidência, fluxo atual, causa, mudanças e verificação.
+- Distinguir evidência em execução, inspeção do código e hipótese. Não afirmar que todo defeito derruba a aplicação.
+- Aguardar autorização de cada parte e revisão do resultado antes da seguinte.
+- Não fazer commit, push, merge ou publicação sem solicitação.
+- Não criar regras de negócio, integrações externas ou funcionalidades que ainda dependam de decisão.
+- Marcar requisito como atendido apenas com a evidência adequada; compilação isolada não comprova fluxo completo.
+
+## As 12 partes e sua correspondência com a lista original
+
+| Parte | Cobertura | Situação |
+| --- | --- | --- |
+| 1 | Base Git, dependências nas versões existentes e bloqueios necessários à verificação | Base selecionada e dependências da prefeitura instaladas pelo lockfile. Build oficial ainda bloqueado por dois nomes não utilizados no Perfil. |
+| 2 | Login real da prefeitura, destino da API, retirada do fallback fictício, erros e alcance da validação do e-mail | Correção implementada; teste no navegador com conta real aprovado. Aguarda revisão do usuário. |
+| 3 | Sessão administrativa, Lembrar de mim, saída, expiração, acesso de gestor/secretaria e autorização no backend | Parcial: 3A saída local e 3B.1 contrato de renovação backend aplicados. Frontend ainda não renova; proteção das páginas, persistência e permissões continuam pendentes. |
+| 4 | CPF, identificação e saída do cidadão; Instituição, Acompanhar demandas e navegação inicial | Pendente; destinos e persistência exigem decisões. |
+| 5 | Foto obrigatória no frontend/backend, seleção/câmera e armazenamento | Pendente; armazenamento e alternativa à câmera exigem decisões. |
+| 6 | Captura de localização/endereço, permissão negada, remoção condicionada do endereço manual e proposta de mapa | Pendente; exige decisões antes de integrar serviços externos. |
+| 7 | Registro real, envio de foto/coordenadas, confirmação e cópia do protocolo | Pendente; depende das partes 4, 5 e 6. |
+| 8 | HomeDemandas real, nome, listagem/filtros/detalhes/histórico, formato de consulta e remoção da barra inferior | Pendente; nome e notificações exigem decisões. |
+| 9 | Avisos públicos, retirada da barra inferior, conexão com postagens e publicação administrativa existente | Pendente; leitura e publicação devem receber autorizações separadas. |
+| 10 | Home do gestor/secretaria: indicadores, filtros, elemento de bairro, dropdown, abertura da ocorrência e visualização da localização | Pendente; esclarecer elemento de bairro/dropdown e notificações. |
+| 11 | Relatórios existentes, emissão, filtros, retirada do filtro de bairro e fontes reais dos indicadores | Pendente; não inventar indicadores, formatos ou cálculos. |
+| 12 | Perfil administrativo e ajustes pontuais: dimensão/contraste do login; nome/ícone do navegador do cidadão | Pendente; necessidade da tela, foto e ações adicionais do perfil exigem decisões. |
+
+## Requisitos originais, sem exclusões implícitas
+
+"Pendente" abaixo significa que a correção ou decisão continua pendente; não apaga o diagnóstico já entregue. Os requisitos globais abrangem mais de um fluxo e permanecem parciais quando somente o login foi corrigido.
+
+| ID | Requisito | Parte(s) | Situação nesta revisão |
+| --- | --- | --- | --- |
+| G01 | Integrar os frontends aos endpoints reais, conferindo os contratos completos | 2–11, conforme o fluxo | Parcial: login/perfil integrados; contrato de renovação backend testado, ainda sem chamada no frontend |
+| G02 | Remover mocks dos fluxos reais, preservando os dados legítimos de testes | 2, 4, 7–12 | Parcial: fallback fictício removido somente do login |
+| G03 | Investigar e implementar captura automática de endereço/localização | 6 | Pendente; decisões necessárias |
+| G04 | Validar acesso conforme os perfis existentes, incluindo backend | 3, 4 | Parcial: conferência de perfil na entrada e remoção do token na saída; rotas e isolamento ainda pendentes |
+| G05 | Investigar confirmação em página e consulta de protocolo em modal | 7, 8 | Investigado; decisão/correção pendente |
+| G06 | Corrigir caminhos quebrados ou incoerentes | 2, 4, 7–10, 12 | Parcial: entrada do login leva diretamente à Home; demais fluxos pendentes |
+| G07 | Adicionar Sair para cidadão e encerrar sua identificação/sessão | 4 | Pendente |
+| G08 | Ajustar nome e ícone do navegador na área do cidadão | 12 | Pendente |
+| G09 | Validar CPF do cidadão e explicar o alcance da validação | 4, 7 | Investigado; integração/correção pendente |
+| G10 | Verificar funcionalidades, integrações e permissões de gestor geral e secretaria | 3, 9, 10, 11, 12 | Parcial: login de gestor testado; demais fluxos e secretaria pendentes |
+| G11 | Investigar localização das ocorrências e propor mapa antes de integrar | 6, 10 | Investigado; proposta detalhada/decisão pendente |
+| I01 | Investigar/corrigir Instituição na inicial do cidadão | 4 | Investigado; finalidade pendente de decisão |
+| I02 | Investigar/corrigir Acompanhar demandas na inicial | 4 | Investigado; destino pendente de confirmação |
+| A01 | Remover barra inferior de Avisos | 9 | Pendente |
+| R01 | Tornar foto obrigatória no frontend e backend | 5, 7 | Pendente; armazenamento a definir |
+| R02 | Permitir câmera, considerando falhas e permissões | 5 | Pendente; alternativa à câmera a definir |
+| R03 | Remover endereço manual somente com localização substituta definida | 6, 7 | Pendente; depende da captura de localização |
+| H01 | Investigar origem/coleta do nome no HomeDemandas | 8 | Nome fixo confirmado; decisão pendente |
+| H02 | Investigar notificações do cidadão sem criar sistema por suposição | 8, 9 | Mocks identificados; finalidade pendente de decisão |
+| H03 | Remover barra inferior do HomeDemandas | 8 | Pendente |
+| L01 | Verificar/corrigir dimensão e responsividade do login | 12 | Correção e testes específicos de responsividade pendentes |
+| L02 | Verificar/corrigir contraste do login | 12 | Pendente |
+| L03 | Investigar Lembrar de mim e decidir persistência | 3 | Renovação automática escolhida; capacidade backend aplicada/testada. Checkbox, persistência e integração automática no frontend pendentes |
+| L04 | Validar e-mail e explicar limites de formato/autenticação | 2, 3 | Parcial: formato nativo e login real verificados; entrada no backend a revisar |
+| M01 | Identificar/remover filtro de bairro da Home do gestor | 10 | Elemento a esclarecer; não há seletor de bairro na versão inspecionada |
+| M02 | Investigar notificações do gestor sem inventar sistema | 10 | Contador fixo identificado; decisão pendente |
+| M03 | Identificar componente/defeito do dropdown e corrigir | 10 | Controles candidatos identificados; esclarecer qual foi mencionado |
+| M04 | Abrir o protocolo/ocorrência correta e integrar consulta | 10 | Pendente |
+| T01 | Verificar emissão dos relatórios existentes | 11 | Dados fixos e impressão identificados; integração/decisões pendentes |
+| T02 | Corrigir filtros dos relatórios existentes | 11 | Pendente |
+| T03 | Remover filtro de bairro dos relatórios | 11 | Pendente |
+| P01 | Investigar suporte/necessidade da foto do gestor | 12 | Prévia local identificada; necessidade/persistência pendentes |
+| P02 | Investigar quais ações da conta existem e funcionam | 3, 12 | Parcial: dois botões Sair corrigidos para remover token local; senha, edição e demais ações continuam pendentes |
+| P03 | Investigar privacidade e segurança do perfil | 3, 12 | Botão apenas visual identificado; decisão pendente |
+| P04 | Decidir necessidade da tela de perfil | 12 | Pendente de decisão |
+
+## Histórico das entregas
+
+| Registro | Data | Trabalho realizado | Evidência/limite |
+| --- | --- | --- | --- |
+| GB-001 | 10/11/2026 | Diagnóstico e sincronização segura; avaliação da branch do Yuan | Tabelas entregues na conversa; nenhuma correção da aplicação nessa etapa |
+| GB-002 | 10/11/2026 | Seleção da base do Yuan e preparação da prefeitura | Branch `codex/revisao-login-prefeitura`; instalação pelo lockfile; versões e lockfiles preservados |
+| GB-003 | 10/11/2026 | Implementação do login real | Arquivos e verificações detalhados abaixo; backend existente reutilizado |
+| GB-004 | 10/11/2026 | Teste no navegador com conta real | Campos vazios, e-mail inválido, senha incorreta e login válido verificados; nenhuma conta criada |
+| GB-005 | 10/11/2026 | Consolidação deste guia a pedido do usuário | Somente documentação alterada nesta entrega; nenhuma nova correção funcional |
+| GB-006 | 10/11/2026 | Recorte 3A autorizado: remoção do token nos dois botões Sair; testes no navegador e atualização do guia | Retorno ao login confirmado; Voltar e URL direta ainda abrem telas com mocks. Seis cenários isolados aprovados; falhas anteriores de lint/build preservadas |
+| GB-007 | 10/11/2026 | Recorte 3B.1 autorizado: contrato de renovação backend, testes automatizados, HTTP real e navegador | Build backend, 69 testes backend e 11 frontend passaram; duas renovações reais confirmadas. [Relatório completo](ENTREGA_3B_1_RENOVACAO.md) |
+| GB-008 | 15/11/2026 | Recorte 3B.2 autorizado: sessão no frontend (Lembrar de mim, renovação automática, Bearer em todas as chamadas administrativas) e proteção das rotas | 20 testes frontend passaram; navegador: URL direta sem sessão, sessão adulterada e senha incorreta voltam ao login. Login real pendente de teste pelo usuário |
+| GB-009 | 15/11/2026 | Lembrar de mim redefinido pelo usuário: preencher e-mail e senha do último login | E-mail no localStorage; senha somente no gerenciador de senhas do navegador (PasswordCredential). 24 testes; navegador: login real, e-mail lembrado/esquecido conforme a caixa, senha ausente de todo armazenamento do app. Preenchimento da senha não testável no navegador embutido (sem gerenciador) |
+
+## Registro da parte 2 — login
+
+Problemas confirmados: URL fixa na porta 8080, fallback com token fictício, aceite de HTTP 200 sem token e entrada no painel sem consultar o perfil administrativo. O encaminhamento `/api` ausente foi reproduzido no diagnóstico inicial: o Vite devolvia HTML em vez da resposta da API.
+
+### Antes, depois e efeito para o usuário
+
+| Problema | Antes | Depois | Requisitos |
+| --- | --- | --- | --- |
+| Destino incorreto | O login chamava `http://localhost:8080/api/auth/login`, enquanto a API local estava configurada na porta 3000 | Usa `/api/auth/login`, encaminhado pelo Vite à API correta | G01 |
+| Login fictício | Uma falha de conexão podia gerar um token de demonstração e abrir o painel | Falha mantém o usuário na tela com mensagem; não há geração de token fictício | G02 |
+| Sucesso sem autenticação confirmada | HTTP 200 podia provocar navegação mesmo sem token na resposta | Exige `sucesso: true` e token não vazio | G01, G04 |
+| Autenticação sem conferir acesso administrativo | O frontend não consultava o perfil antes de entrar | Consulta `/api/admin/perfil` com Bearer e só prossegue com um dos tipos já existentes no modelo | G04, G10 |
+| Erros indistintos | Falhas podiam cair no fallback simulado | Mensagens para credenciais recusadas, perfil não autorizado, token recusado, resposta inválida e indisponibilidade | G01, G02 |
+
+### Arquivos alterados ou criados nesta correção
+
+| Arquivo | Alteração e propósito |
+| --- | --- |
+| `frontend/prefeitura/src/pages/Login_gestao.tsx` | `handleLogin` chama o serviço, controla carregamento/erro, remove token anterior e armazena o confirmado antes de navegar; campos recebem nomes/autocomplete e erro recebe `role="alert"` |
+| `frontend/prefeitura/src/services/authService.ts` | Novo serviço: valida JSON/estrutura, envia login e consulta perfil com Bearer, trata recusas e retorna o token somente após confirmação |
+| `frontend/prefeitura/vite.config.ts` | Proxy de desenvolvimento de `/api` para a API existente |
+| `frontend/prefeitura/.env.example` | Documenta `API_PROXY_TARGET`, opcional para outro endereço local do backend |
+| `frontend/prefeitura/test/authService.test.ts` | 11 testes de sucesso e recusa, com respostas simuladas somente nos testes |
+| `docs/revisao/ACOMPANHAMENTO.md` | Registro de escopo, requisitos, evidências e pendências |
+
+Nenhum arquivo do backend foi modificado por essa correção. Não houve mudança visual de layout/cores, criação de conta, troca de senha ou alteração de regras de setor.
+
+Fluxo implementado: `Login_gestao.handleLogin` → `autenticarPrefeitura` → `POST /api/auth/login` → controller existente → Firebase Auth → token → `GET /api/admin/perfil` com Bearer → middleware existente verifica Firebase e coleção `usuarios` → resposta de perfil → armazenamento local do token → `/home-gestor`.
+
+Apenas o e-mail é aparado nas bordas; a senha é preservada exatamente. O formulário mantém a validação nativa de formato de e-mail. A existência das credenciais é verificada pelo Firebase; acesso administrativo é conferido pela rota de perfil existente. Isso não acrescenta exigência de domínio institucional nem conclui a revisão de permissões por setor.
+
+O proxy Vite é uma configuração de desenvolvimento. Implantação/encaminhamento em produção deve ser definido quando houver pedido de publicação. `API_PROXY_TARGET` pode ser configurado em `.env.local`; o padrão é `http://127.0.0.1:3000`.
+
+Verificações já concluídas: 11 testes automatizados do serviço de login, lint dos arquivos alterados e empacotamento Vite aprovados. Por HTTP local, passando pelo Vite e Express reais: login sem campos retornou JSON com 400; perfil sem token retornou JSON com 401; o componente Login foi transformado com 200. O próprio serviço frontend recusou o login vazio pela integração real. Essas verificações não gravaram dados no Firebase.
+
+O build oficial permanece bloqueado pelos `setMatricula` e `setSetor` não utilizados em `Perfil_gestor.tsx`, existentes antes da correção.
+
+Em 10/11/2026, o teste no navegador com a conta administrativa fornecida pelo usuário foi concluído: campos vazios foram bloqueados pelo formulário; e-mail sem arroba foi recusado pela validação nativa; senha incorreta exibiu a mensagem de credenciais inválidas e manteve `/login`; a senha correta permitiu a entrada em `/home-gestor`, após a consulta de perfil realizada pelo serviço. A aba do painel foi mantida aberta para revisão. Nenhuma nova conta foi criada e nenhuma senha foi alterada.
+
+O nome "Marcos Souza" e os indicadores do painel continuam sendo mocks existentes. A validação do login não valida esses dados nem conclui as partes 3 e 10. Não foram testados neste turno logout, expiração, isolamento por setor ou uma conta nova sem perfil.
+
+Para repetir os testes automatizados, na raiz: `node backend/node_modules/tsx/dist/cli.mjs --test frontend/prefeitura/test/authService.test.ts`. O executor já é dependência do backend; não foram adicionadas dependências ou alterados lockfiles.
+
+Teste manual: executar `npm --prefix backend run dev` e, em outro terminal na raiz, `npm --prefix frontend/prefeitura run dev`; abrir `http://localhost:5174/login`. Uma conta válida no Firebase Auth e autorizada na coleção `usuarios` deve obter 200 no login e no perfil antes do redirecionamento. Senha incorreta deve manter a tela de login com erro. Backend desligado deve mostrar erro de conexão/serviço, sem gerar token fictício. Conta autenticada sem perfil autorizado deve ser recusada. Os servidores temporários usados no teste HTTP foram encerrados.
+
+Pendências preservadas: Lembrar de mim, logout, expiração, proteção de rotas, envio de token nas demais ações, permissões por setor, demais mocks, recuperação de senha, dimensão e contraste. A conclusão do login não significa que o painel inteiro esteja integrado.
+
+## Registro GB-006 — parte 3A: saída local da prefeitura
+
+Autorização: o usuário aprovou o código apresentado para os dois botões de saída e solicitou testes no navegador após toda alteração. Requisitos relacionados: G04 e P02, ambos ainda parciais. Backend, regras de setor e persistência de Lembrar de mim não foram alterados.
+
+Problema: precisamos corrigir Sair porque o handler anterior apenas navegava ao login, deixando a credencial local salva. Confirmado inicialmente pela inspeção do código. Isso não derruba a aplicação; apresenta uma saída sem remover o token que o login armazenou.
+
+Arquivos desta entrega:
+
+- `frontend/prefeitura/src/Layout.tsx`: adiciona `handleSair` e conecta o botão do menu.
+- `frontend/prefeitura/src/pages/Perfil_gestor.tsx`: adiciona o mesmo handler ao botão Sair do Sistema.
+- `docs/revisao/ACOMPANHAMENTO.md`: registra antes/depois, testes e pendências.
+- `docs/revisao/DIAGNOSTICO_INICIAL.md`: preserva a análise anexada como referência histórica.
+
+Antes, nos dois botões:
+
+```tsx
+onClick={() => navigate('/login')}
+```
+
+Depois, função completa adicionada dentro de cada componente:
+
+```tsx
+const handleSair = () => {
+  try {
+    localStorage.removeItem('token');
+  } catch {
+    window.alert(
+      'Não foi possível encerrar sua sessão. Verifique as configurações de armazenamento do navegador.'
+    );
+    return;
+  }
+
+  navigate('/login', { replace: true });
+};
+```
+
+Ligação do botão depois:
+
+```tsx
+onClick={handleSair}
+```
+
+Explicação: `removeItem` remove somente a chave token e também funciona se ela já estiver ausente. O `catch` informa uma falha de armazenamento e o `return` impede apresentar a saída como concluída. `navigate` leva ao login somente após a remoção; `replace` substitui a entrada atual do histórico, mas não elimina entradas anteriores nem protege rotas. Os componentes já possuem `navigate`; não houve nova dependência.
+
+Fluxo: clique no botão → handler → remoção da credencial no localStorage → login. Não há chamada HTTP nem escrita no Firestore nessa saída. Ela não revoga tokens em outros dispositivos. O middleware da API continua responsável por verificar cada token recebido.
+
+### Testes executados nesta entrega
+
+| Camada/cenário | Resultado observado |
+| --- | --- |
+| Navegador: página recarregada após alteração; Sair do menu lateral | Retornou de Home para `/login`, sem erro visível |
+| Navegador: autenticação real com a conta fornecida | Entrou em `/home-gestor`; nenhuma senha foi alterada |
+| Navegador: abrir Perfil e clicar Sair do Sistema | Retornou para `/login` com campos vazios |
+| Navegador: Voltar após a saída pelo Perfil | Falha pendente confirmada: reabriu `/home-gestor`, exibindo mocks |
+| Navegador: Sair novamente sem novo login | Retornou para `/login`, sem erro visível |
+| Navegador: abrir diretamente `/perfil-gestor` após sair | Falha pendente confirmada: exibiu Perfil com dados fictícios |
+| Navegador: recolher menu e acionar Sair | Retornou para `/login`, sem erro visível; aba mantida aberta nessa tela |
+| Console capturado do navegador | Consulta a erros/avisos retornou lista vazia; não substitui os resultados visuais acima |
+| Verificação isolada dos handlers reais, extraídos dos dois arquivos | Seis cenários passaram: token presente, token ausente e armazenamento bloqueado em cada função; confirmou remoção, redirecionamento e erro sem navegar |
+| ESLint do Layout | Aprovado, zero erros |
+| ESLint do Perfil | Nove erros; o arquivo da base HEAD também apresenta nove, nas mesmas categorias: três variáveis não utilizadas e seis ocorrências de componentes de ícone definidos dentro do render. Nenhum desses trechos foi alterado |
+| Build oficial `npm run build` da prefeitura | Falhou nos dois TS6133 anteriores: `setMatricula` e `setSetor`, agora nas linhas 25 e 26 |
+| `git diff --check` | Aprovado |
+
+A verificação isolada usou armazenamento, alerta e navegação simulados somente em um comando de teste, executando o corpo real das funções. Não foi adicionada simulação ao produto nem um arquivo permanente de teste. A remoção do token não foi inspecionada diretamente no armazenamento do navegador; sua verificação foi isolada. A recusa de armazenamento foi simulada nessa verificação, não reproduzida no navegador. Expiração, múltiplas abas, revogação e isolamento por setor não foram validados nesta entrega.
+
+Evidências visuais:
+
+- [Login após saída pelo Perfil](C:/Users/wvini/.codex/visualizations/2026/11/10/01a1c78d-cadb-7381-af01-f78f97698f81/logout-perfil-login.jpg).
+- [Home reaberta ao voltar após sair — pendência](C:/Users/wvini/.codex/visualizations/2026/11/10/01a1c78d-cadb-7381-af01-f78f97698f81/logout-voltar-painel-sem-protecao.jpg).
+- [Login após saída pelo menu recolhido](C:/Users/wvini/.codex/visualizations/2026/11/10/01a1c78d-cadb-7381-af01-f78f97698f81/logout-menu-login.jpg).
+
+Teste manual: com backend e prefeitura executando, entrar em `http://localhost:5174/login`, clicar Sair no menu; entrar novamente, abrir Perfil e clicar Sair do Sistema. Ambos devem retornar ao login. Repetir com menu recolhido. Para conferir a remoção local manualmente, observar apenas a presença/ausência da chave token no armazenamento local do DevTools, sem copiar ou compartilhar seu valor. Depois de sair, usar Voltar e abrir uma URL administrativa diretamente: nesta versão as telas ainda aparecem, uma falha pendente de proteção. Os nomes e indicadores exibidos são mocks; este teste não demonstra acesso não autorizado a dados reais da API.
+
+Situação: recorte autorizado aplicado e testado; aguarda revisão do usuário. G04 e P02 permanecem parciais. Sem commits, push, publicação, criação de conta ou alteração de senha.
+
+## Registro GB-008 — parte 3B.2: sessão e proteção do painel
+
+Autorização: usuário aprovou iniciar o passo 1 em 15/11/2026. Requisitos: G01, G04, L03 (parciais no projeto completo).
+
+Problema reproduzido no navegador: abrir `/demandas-gestor` sem login exibia a tela; a API respondia 401 porque `Home_gestor`, `Demandas_gestor` e `Perfil_gestor` chamavam `fetch` sem `Authorization`, e a tela caía em mocks sem aviso.
+
+| Arquivo | Alteração |
+| --- | --- |
+| `frontend/prefeitura/src/services/sessao.ts` | Novo: `criarSessao`, `obterSessao`, `salvarSessao` (localStorage se Lembrar de mim, senão sessionStorage), `limparSessao` (apaga também a chave `token` antiga), `apiFetch` (Bearer, renova 60 s antes de vencer, repete uma vez após 401, renovação única compartilhada, encerra sessão e emite `sessao-encerrada` quando o refreshToken é recusado; 429/5xx não apagam a sessão) |
+| `frontend/prefeitura/src/RotaProtegida.tsx` | Novo: rota-layout que confirma `GET /api/admin/perfil` uma vez ao entrar no painel; 401/403/sem sessão → `/login`; falha de rede → mensagem e Tentar novamente |
+| `frontend/prefeitura/src/App.tsx` | Cinco rotas administrativas agrupadas sob `RotaProtegida` |
+| `frontend/prefeitura/src/services/authService.ts` | Retorna a sessão completa (token, refreshToken, expiraEm) em vez de apenas o token |
+| `frontend/prefeitura/src/pages/Login_gestao.tsx` | Salva a sessão conforme a caixa Lembrar de mim |
+| `Layout.tsx`, `Perfil_gestor.tsx` | Sair usa `limparSessao()` |
+| `Home_gestor.tsx`, `Demandas_gestor.tsx`, `Perfil_gestor.tsx` | `fetch` → `apiFetch` |
+| `frontend/prefeitura/test/sessao.test.ts` | Novo: 9 testes; `authService.test.ts` ajustado ao novo retorno |
+
+Efeito em produção: páginas administrativas deixam de abrir sem sessão válida; requisições passam a chegar autenticadas; sem Lembrar de mim a sessão termina ao fechar a aba. Sair continua sendo local: o refreshToken não é revogado no Firebase (pendência de backend). Tokens ficam no armazenamento do navegador, portanto um XSS poderia lê-los; cookie HttpOnly exigiria mudança no backend.
+
+Testes: 20/20 automatizados do frontend; navegador — sem sessão em URL direta → `/login` sem chamadas à API; sessão adulterada → perfil 401 → renovar 401 → sessão apagada → `/login`; senha incorreta → mensagem e nenhuma sessão salva. Login real, Lembrar de mim entre aberturas e expiração real não foram testados nesta entrega. Os erros TS6133 do Perfil continuam bloqueando `npm run build` (passo 2). As telas continuam exibindo mocks porque o formato `{sucesso, dados}` ainda não é lido (passos 4–5).
+
+## Registro GB-009 — Lembrar de mim (preenchimento do login)
+
+Pedido do usuário (15/11/2026): com Lembrar de mim marcado, o login seguinte deve vir com e-mail e senha preenchidos. A versão anterior só decidia onde a sessão ficava, o que não era o comportamento esperado.
+
+Decisão de segurança: a senha não é gravada pelo app (localStorage é texto puro, legível por qualquer script da página). `src/services/lembrarLogin.ts` guarda o e-mail em `lembrarEmail` e entrega a senha ao gerenciador do navegador via `navigator.credentials.store(new PasswordCredential(...))`; ao abrir o login, `navigator.credentials.get({ password: true, mediation: 'silent' })` devolve a senha sem abrir janela. Chrome/Edge/Opera preenchem a senha; Firefox/Safari não têm essa API e preenchem só o e-mail (o preenchimento automático nativo do navegador continua disponível pelos atributos `autocomplete`). Exige HTTPS em produção. Desmarcar e entrar apaga o e-mail lembrado. Sair não apaga o e-mail lembrado.
+
+Testes: 4 automatizados (`test/lembrarLogin.test.ts`), incluindo garantia de que a senha não vai ao localStorage. Navegador embutido com conta do seed: marcado → `lembrarEmail` gravado, sessão no localStorage, nenhuma senha no armazenamento; após Sair → e-mail e caixa preenchidos; desmarcado → e-mail esquecido e sessão só na aba. O navegador embutido não tem gerenciador de senhas, então o preenchimento da senha deve ser confirmado no Chrome/Edge do usuário.
+
+Observação: `backend/seed.ts` contém a senha do administrador inicial versionada no git; recomenda-se trocar a senha dessa conta e ler o valor do seed por variável de ambiente.
+
+## Próxima parte sugerida — ainda sem implementação
+
+Parte 3B: proteger as páginas administrativas e verificar a sessão antes de exibi-las. Motivo reproduzido: Voltar e URL direta reabrem telas após Sair. Apresentar código atual/proposto e explicar a consulta ao backend antes de implementar; não confundir apenas a existência de uma chave token com autorização válida.
+
+Decisão recebida: o usuário escolheu sessão com renovação automática. A [proposta 3B.1](PROPOSTA_3B_1_RENOVACAO.md) foi aprovada e aplicada; o [relatório GB-007](ENTREGA_3B_1_RENOVACAO.md) registra código, fluxo e testes. O login agora fornece refreshToken/expiresIn, e POST /api/auth/renovar foi validado com Firebase real. Nenhuma dependência foi atualizada. Próximo recorte 3B.2: apresentar antes/depois da integração no frontend, persistência conforme checkbox, renovação, saída e proteção por URL; aguardar revisão antes de aplicar. Isolamento por setor permanece uma pendência específica de autorização.
+
+Há também dois bloqueios anteriores do build da prefeitura em `Perfil_gestor.tsx` (`setMatricula` e `setSetor` não utilizados). Sua correção mínima deve ser apresentada e autorizada como preparação, sem refatorar o Perfil.

@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Layout } from '../Layout';
+import { apiFetch } from '../services/sessao';
 
 export interface Demanda {
   id: string;
@@ -166,7 +167,7 @@ export const Demandas_gestor: React.FC = () => {
         if (dataFim) queryParams.append('dataFim', dataFim);
         queryParams.append('limite', limite.toString());
 
-        const response = await fetch(`/api/admin/demandas?${queryParams.toString()}`);
+        const response = await apiFetch(`/api/admin/demandas?${queryParams.toString()}`);
         if (response.ok) {
           const data = await response.json();
           if (Array.isArray(data) && data.length > 0) {

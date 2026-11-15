@@ -1,9 +1,23 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Layout } from '../Layout';
+import { apiFetch, limparSessao } from '../services/sessao';
 
 export const Perfil_gestor: React.FC = () => {
   const navigate = useNavigate();
+
+  const handleSair = () => {
+    try {
+      limparSessao();
+    } catch {
+      window.alert(
+        'Não foi possível encerrar sua sessão. Verifique as configurações de armazenamento do navegador.'
+      );
+      return;
+    }
+
+    navigate('/login', { replace: true });
+  };
 
  
   const [nome, setNome] = useState('João da Silva');
@@ -63,7 +77,7 @@ export const Perfil_gestor: React.FC = () => {
     setFeedback(null);
 
     try {
-      const response = await fetch('/api/admin/perfil/senha', {
+      const response = await apiFetch('/api/admin/perfil/senha', {
         method: 'PUT',
         headers: {
           'Content-Type': 'application/json'
@@ -412,7 +426,7 @@ export const Perfil_gestor: React.FC = () => {
 
                 <div className="pt-2 border-t border-slate-100">
                   <button
-                    onClick={() => navigate('/login')}
+                    onClick={handleSair}
                     className="w-full flex items-center gap-3 p-2.5 rounded-lg text-rose-600 hover:bg-rose-50 transition-colors text-left font-black"
                   >
                     <svg className="w-4 h-4 text-rose-600" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth="2.5">

@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Layout } from '../Layout';
+import { apiFetch } from '../services/sessao';
 
 interface DashboardData {
   totalDemandas?: number;
@@ -46,7 +47,7 @@ export const Home_gestor: React.FC = () => {
   useEffect(() => {
     const fetchDashboard = async () => {
       try {
-        const response = await fetch('/api/admin/dashboard');
+        const response = await apiFetch('/api/admin/dashboard');
         if (response.ok) {
           const data = await response.json();
           setDashboardData(data);

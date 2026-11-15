@@ -23,8 +23,8 @@ export const Perfil_gestor: React.FC = () => {
   const [nome, setNome] = useState('João da Silva');
   const [email, setEmail] = useState('joao.silva@saude.gov.br');
   const [cargo, setCargo] = useState('Gestor de Demandas');
-  const [matricula, setMatricula] = useState('SAU-2024-00125');
-  const [setor, setSetor] = useState('Saúde');
+  const [matricula] = useState('SAU-2024-00125');
+  const [setor] = useState('Saúde');
   const [fotoPerfil, setFotoPerfil] = useState<string | null>(null);
 
   

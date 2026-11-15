@@ -123,6 +123,7 @@ Não repetir senhas, tokens ou credenciais neste relatório. Documentar os resul
 | GB-007 | 10/11/2026 | Recorte 3B.1 autorizado: contrato de renovação backend, testes automatizados, HTTP real e navegador | Build backend, 69 testes backend e 11 frontend passaram; duas renovações reais confirmadas. [Relatório completo](ENTREGA_3B_1_RENOVACAO.md) |
 | GB-008 | 15/11/2026 | Recorte 3B.2 autorizado: sessão no frontend (Lembrar de mim, renovação automática, Bearer em todas as chamadas administrativas) e proteção das rotas | 20 testes frontend passaram; navegador: URL direta sem sessão, sessão adulterada e senha incorreta voltam ao login. Login real pendente de teste pelo usuário |
 | GB-009 | 15/11/2026 | Lembrar de mim redefinido pelo usuário: preencher e-mail e senha do último login | E-mail no localStorage; senha somente no gerenciador de senhas do navegador (PasswordCredential). 24 testes; navegador: login real, e-mail lembrado/esquecido conforme a caixa, senha ausente de todo armazenamento do app. Preenchimento da senha não testável no navegador embutido (sem gerenciador) |
+| GB-010 | 15/11/2026 | Passo 2: builds da prefeitura e do cidadão desbloqueados | `npm run build` aprovado nos dois frontends; 69 + 24 testes; navegador: 4 páginas do cidadão e Perfil abertos sem erro de console |
 
 ## Registro da parte 2 — login
 
@@ -277,6 +278,18 @@ Decisão de segurança: a senha não é gravada pelo app (localStorage é texto 
 Testes: 4 automatizados (`test/lembrarLogin.test.ts`), incluindo garantia de que a senha não vai ao localStorage. Navegador embutido com conta do seed: marcado → `lembrarEmail` gravado, sessão no localStorage, nenhuma senha no armazenamento; após Sair → e-mail e caixa preenchidos; desmarcado → e-mail esquecido e sessão só na aba. O navegador embutido não tem gerenciador de senhas, então o preenchimento da senha deve ser confirmado no Chrome/Edge do usuário.
 
 Observação: `backend/seed.ts` contém a senha do administrador inicial versionada no git; recomenda-se trocar a senha dessa conta e ler o valor do seed por variável de ambiente.
+
+## Registro GB-010 — passo 2: builds
+
+Problema: `tsc -b` recusa variáveis não usadas (`noUnusedLocals`), interrompendo `npm run build` antes do Vite. Prefeitura: `setMatricula` e `setSetor` em `Perfil_gestor.tsx`. Cidadão: `import React` sem uso em `AvisosPrefeitura`, `ConfirmacaoProtocolo`, `HomeDemandas` e `PrimeiroAcesso` (com `"jsx": "react-jsx"` o import não é necessário).
+
+Correção: `const [matricula] = useState(...)` e `const [setor] = useState(...)`; remoção do import de React (em HomeDemandas mantido `useState`). Sem mudança de comportamento: os valores continuam exibidos; continuam fixos até a integração do Perfil.
+
+Efeito em produção: os dois frontends voltam a gerar `dist/` para publicação.
+
+Testes: build prefeitura (38 módulos) e cidadão (30 módulos) aprovados; 69 testes backend e 24 frontend aprovados; navegador — cidadão: Início → Ver todos os avisos → Minhas demandas → Registrar demanda (dados fictícios) → Confirmação, sem erros de console; prefeitura: Perfil com sessão real exibindo matrícula e setor. Lint: permanecem erros anteriores não bloqueantes (Perfil: `error` sem uso no bloco da troca de senha e ícones criados no render; HomeDemandas: dois `any`).
+
+Achado confirmado: a tela de confirmação do cidadão informa "Demanda registrada com sucesso!" sem nenhuma chamada à API (passo 10).
 
 ## Próxima parte sugerida — ainda sem implementação
 

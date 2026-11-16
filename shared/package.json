@@ -1,0 +1,13 @@
+{
+  "name": "@falacidadao/shared",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "main": "./contracts/index.ts",
+  "types": "./contracts/index.ts",
+  "exports": {
+    ".": "./contracts/index.ts",
+    "./contracts": "./contracts/index.ts",
+    "./contracts/*": "./contracts/*.ts"
+  }
+}

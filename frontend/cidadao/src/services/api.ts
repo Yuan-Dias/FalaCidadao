@@ -1,0 +1,40 @@
+import axios, { type AxiosResponse } from 'axios';
+import { ERROS } from '@falacidadao/shared';
+import type { CodigoErro } from '@falacidadao/shared';
+import { toastService } from './toast.js';
+
+export const api = axios.create({
+  baseURL: import.meta.env.VITE_API_URL || '/api',
+  timeout: 15000,
+  headers: {
+    'Content-Type': 'application/json',
+  },
+});
+
+api.interceptors.response.use(
+  (response: AxiosResponse) => response,
+  (error: any) => {
+    let mensagemAmigavel = 'Ocorreu um erro inesperado. Tente novamente.';
+    let codigo: string | undefined = undefined;
+
+    if (error.response?.data) {
+      const { codigo: cod, erro, mensagem } = error.response.data;
+      codigo = cod;
+
+      if (cod && cod in ERROS) {
+        mensagemAmigavel = ERROS[cod as CodigoErro].mensagem;
+      } else if (mensagem) {
+        mensagemAmigavel = mensagem;
+      } else if (erro) {
+        mensagemAmigavel = erro;
+      }
+    } else if (error.code === 'ECONNABORTED') {
+      mensagemAmigavel = 'A requisição demorou muito para responder (timeout). Verifique sua conexão.';
+    } else if (!error.response) {
+      mensagemAmigavel = 'Não foi possível conectar ao servidor. Verifique sua conexão com a internet.';
+    }
+
+    toastService.error(mensagemAmigavel, codigo);
+    return Promise.reject(error);
+  }
+);

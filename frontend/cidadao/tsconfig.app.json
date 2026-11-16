@@ -9,6 +9,10 @@
 
     /* Bundler mode */
     "moduleResolution": "bundler",
+    "paths": {
+      "@falacidadao/shared": ["../../shared/contracts/index.ts"],
+      "@falacidadao/shared/*": ["../../shared/contracts/*"]
+    },
     "allowImportingTsExtensions": true,
     "verbatimModuleSyntax": true,
     "moduleDetection": "force",

@@ -1,43 +1,72 @@
-import { salvarDemanda, buscarPorProtocoloECpf, listarPorCpf, listarPorCpfPaginado } from '../repositories/demandaRepository.js';
+import {
+    salvarDemanda,
+    buscarPorProtocoloECpf,
+    buscarPorProtocoloECpfHash,
+    listarPorCpf,
+    listarPorCpfHash,
+    listarPorCpfPaginado,
+    listarPorCpfHashPaginado
+} from '../repositories/demandaRepository.js';
 import type { Demanda } from '../models/demandaModel.js';
+import { DemandaStatus } from '@falacidadao/shared';
 import { obterProximoProtocolo } from './protocoloService.js';
 import { sugerirSetor } from "./sugestaoSetorService.js";
+import { gerarCpfHash, normalizarCpf } from '../utils/cpfHash.js';
 
 export const registrarDemanda = async (
     cpf: string,
     descricao: string,
+    endereco: string,
     fotoUrl: string | null,
     latitude?: number,
     longitude?: number
 ): Promise<{ protocolo: string; demanda: Demanda }> => {
     const protocolo = await obterProximoProtocolo();
     const setorSugerido = sugerirSetor(descricao);
+    const cpfLimpo = normalizarCpf(cpf);
+    const cpfHash = gerarCpfHash(cpfLimpo);
+    const dataAtual = new Date().toISOString();
 
     const novaDemanda: Demanda = {
         protocolo,
-        cpf,
+        cpf: cpfLimpo,
+        cpf_hash: cpfHash,
         descricao,
+        endereco,
         fotoUrl,
         latitude: latitude ?? null,
         longitude: longitude ?? null,
         setor: setorSugerido,
-        status: 'Pendente',
-        data_criacao: new Date().toISOString()
+        status: DemandaStatus.PENDENTE,
+        data_criacao: dataAtual,
+        data_atualizacao: dataAtual
     };
 
-    await salvarDemanda(novaDemanda);
-    return { protocolo, demanda: novaDemanda };
+    const id = await salvarDemanda(novaDemanda);
+    return { protocolo, demanda: { id, ...novaDemanda } };
 };
 
 export const consultarDemanda = async (
     protocolo: string,
     cpf: string
 ): Promise<Demanda | null> => {
-    return buscarPorProtocoloECpf(protocolo, cpf);
+    const cpfLimpo = normalizarCpf(cpf);
+    const cpfHash = gerarCpfHash(cpfLimpo);
+
+    const porHash = await buscarPorProtocoloECpfHash(protocolo, cpfHash);
+    if (porHash) return porHash;
+
+    return buscarPorProtocoloECpf(protocolo, cpfLimpo);
 };
 
 export const listarDemandasPorCpf = async (cpf: string): Promise<Demanda[]> => {
-    return listarPorCpf(cpf);
+    const cpfLimpo = normalizarCpf(cpf);
+    const cpfHash = gerarCpfHash(cpfLimpo);
+
+    const demandasHash = await listarPorCpfHash(cpfHash);
+    if (demandasHash.length > 0) return demandasHash;
+
+    return listarPorCpf(cpfLimpo);
 };
 
 export const listarDemandasPorCpfPaginado = async (
@@ -45,5 +74,11 @@ export const listarDemandasPorCpfPaginado = async (
     ultimoId?: string,
     limite?: number
 ): Promise<{ demandas: Demanda[]; proximoUltimoId: string | null }> => {
-    return listarPorCpfPaginado(cpf, ultimoId, limite);
+    const cpfLimpo = normalizarCpf(cpf);
+    const cpfHash = gerarCpfHash(cpfLimpo);
+
+    const resultadoHash = await listarPorCpfHashPaginado(cpfHash, ultimoId, limite);
+    if (resultadoHash.demandas.length > 0) return resultadoHash;
+
+    return listarPorCpfPaginado(cpfLimpo, ultimoId, limite);
 };

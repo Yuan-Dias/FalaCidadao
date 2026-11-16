@@ -6,24 +6,33 @@ export const salvarDemanda = async (demanda: Demanda): Promise<string> => {
     const histRef = docRef.collection('historico').doc();
     const batch = db.batch();
 
-    batch.set(docRef, demanda);
+    // Mantém exatamente a lógica transacional/batch atômica verificada na Fase 0
+    batch.set(docRef, {
+        ...demanda,
+        data_atualizacao: demanda.data_atualizacao || demanda.data_criacao
+    });
+
     batch.set(histRef, {
         data: demanda.data_criacao,
         acao: 'Demanda registrada',
-        autor: 'Cidadão'
+        autor: 'Cidadão',
+        titulo: 'Demanda registrada',
+        descricao: 'Abertura de manifestação pelo cidadão',
+        autor_tipo: 'cidadao',
+        autor_nome: 'Cidadão'
     });
 
     await batch.commit();
     return docRef.id;
 };
 
-export const buscarPorProtocoloECpf = async (
+export const buscarPorProtocoloECpfHash = async (
     protocolo: string,
-    cpf: string
+    cpfHash: string
 ): Promise<Demanda | null> => {
     const snapshot = await db.collection('demandas')
         .where('protocolo', '==', protocolo)
-        .where('cpf', '==', cpf)
+        .where('cpf_hash', '==', cpfHash)
         .limit(1)
         .get();
 
@@ -32,7 +41,41 @@ export const buscarPorProtocoloECpf = async (
     const doc = snapshot.docs[0];
     if (!doc) return null;
 
-    return doc.data() as Demanda;
+    return { id: doc.id, ...doc.data() } as Demanda;
+};
+
+export const buscarPorProtocoloECpf = async (
+    protocolo: string,
+    cpf: string
+): Promise<Demanda | null> => {
+    // 1. Tenta buscar pelo protocolo
+    const snapshot = await db.collection('demandas')
+        .where('protocolo', '==', protocolo)
+        .limit(1)
+        .get();
+
+    if (snapshot.empty) return null;
+
+    const doc = snapshot.docs[0];
+    if (!doc) return null;
+
+    const data = doc.data() as Demanda;
+    // Valida se o CPF confere (seja por cpf plaintext ou se cpf conferir)
+    if (data.cpf === cpf || data.cpf === cpf.replace(/\D/g, '')) {
+        return { id: doc.id, ...data };
+    }
+
+    return null;
+};
+
+export const listarPorCpfHash = async (cpfHash: string): Promise<Demanda[]> => {
+    const snapshot = await db.collection('demandas')
+        .where('cpf_hash', '==', cpfHash)
+        .orderBy('data_criacao', 'desc')
+        .limit(100)
+        .get();
+
+    return snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Demanda));
 };
 
 export const listarPorCpf = async (cpf: string): Promise<Demanda[]> => {
@@ -42,9 +85,33 @@ export const listarPorCpf = async (cpf: string): Promise<Demanda[]> => {
         .limit(100)
         .get();
 
-    const demandas: Demanda[] = [];
-    snapshot.forEach(doc => demandas.push(doc.data() as Demanda));
-    return demandas;
+    return snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Demanda));
+};
+
+export const listarPorCpfHashPaginado = async (
+    cpfHash: string,
+    ultimoId?: string,
+    limite: number = 20
+): Promise<{ demandas: Demanda[]; proximoUltimoId: string | null }> => {
+    let query = db.collection('demandas')
+        .where('cpf_hash', '==', cpfHash)
+        .orderBy('data_criacao', 'desc')
+        .limit(limite + 1);
+
+    if (ultimoId) {
+        const ultimoDoc = await db.collection('demandas').doc(ultimoId).get();
+        if (ultimoDoc.exists) {
+            query = query.startAfter(ultimoDoc);
+        }
+    }
+
+    const snapshot = await query.get();
+    const docs = snapshot.docs.slice(0, limite);
+    const temMais = snapshot.docs.length > limite;
+    const proximoUltimoId = temMais && docs.length > 0 ? docs[docs.length - 1]!.id : null;
+
+    const demandas: Demanda[] = docs.map(doc => ({ id: doc.id, ...doc.data() } as Demanda));
+    return { demandas, proximoUltimoId };
 };
 
 export const listarPorCpfPaginado = async (
@@ -67,8 +134,8 @@ export const listarPorCpfPaginado = async (
     const snapshot = await query.get();
     const docs = snapshot.docs.slice(0, limite);
     const temMais = snapshot.docs.length > limite;
-    const proximoUltimoId = temMais ? docs[docs.length - 1].id : null;
+    const proximoUltimoId = temMais && docs.length > 0 ? docs[docs.length - 1]!.id : null;
 
-    const demandas: Demanda[] = docs.map(doc => doc.data() as Demanda);
+    const demandas: Demanda[] = docs.map(doc => ({ id: doc.id, ...doc.data() } as Demanda));
     return { demandas, proximoUltimoId };
 };

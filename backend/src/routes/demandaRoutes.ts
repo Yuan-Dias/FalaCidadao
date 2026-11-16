@@ -1,7 +1,18 @@
-import { Router } from 'express';
+import { Router, type Request, type Response, type NextFunction } from 'express';
 import { criarDemanda, buscarDemanda, listarDemandas, obterHistoricoDemanda } from '../controllers/demandaController.js';
+import { idempotencyGuard } from '../middleware/idempotencyGuard.js';
+import { limitadorIp } from '../middleware/rateLimiter.js';
+import logger from '../utils/logger.js';
 
 const router = Router();
+
+const deprecationMiddleware = (req: Request, res: Response, next: NextFunction): void => {
+    res.setHeader('Deprecation', 'true');
+    res.setHeader('Sunset', 'Wed, 31 Dec 2026 23:59:59 GMT');
+    res.setHeader('Link', '</api/cidadao/demandas/consulta>; rel="successor-version"');
+    logger.warn(`[DEPRECATED] Rota legada ${req.method} ${req.originalUrl} acessada. Recomenda-se migrar para POST /api/cidadao/demandas/consulta.`);
+    next();
+};
 
 /**
  * @swagger
@@ -16,6 +27,12 @@ const router = Router();
  *   post:
  *     summary: Cria uma nova demanda
  *     tags: [Demandas]
+ *     parameters:
+ *       - in: header
+ *         name: Idempotency-Key
+ *         schema:
+ *           type: string
+ *         description: Chave única de idempotência (UUIDv4)
  *     requestBody:
  *       required: true
  *       content:
@@ -25,11 +42,13 @@ const router = Router();
  *             required:
  *               - cpf
  *               - descricao
+ *               - endereco
  *             properties:
  *               cpf:
  *                 type: string
- *                 description: CPF do cidadão
  *               descricao:
+ *                 type: string
+ *               endereco:
  *                 type: string
  *               fotoUrl:
  *                 type: string
@@ -42,104 +61,39 @@ const router = Router();
  *         description: Demanda criada com sucesso
  *       400:
  *         description: Dados inválidos
+ *       409:
+ *         description: Conflito de idempotência
  */
-router.post('/', criarDemanda);
+router.post('/', limitadorIp, idempotencyGuard, criarDemanda);
 
 /**
  * @swagger
  * /api/demandas/cidadao:
  *   get:
- *     summary: Lista todas as demandas de um cidadão (por CPF ou UUID), com paginação
+ *     summary: Lista todas as demandas de um cidadão (legado)
+ *     deprecated: true
  *     tags: [Demandas]
- *     parameters:
- *       - in: query
- *         name: cpf
- *         schema:
- *           type: string
- *         description: CPF do cidadão (opcional se UUID for enviado)
- *       - in: query
- *         name: uuid
- *         schema:
- *           type: string
- *         description: UUID do cidadão (opcional se CPF for enviado)
- *       - in: query
- *         name: ultimoId
- *         schema:
- *           type: string
- *         description: ID do último documento da página anterior
- *       - in: query
- *         name: limite
- *         schema:
- *           type: integer
- *         description: Itens por página (padrão 20)
- *     responses:
- *       200:
- *         description: Lista de demandas
- *       400:
- *         description: CPF ou UUID não informado
  */
-router.get('/cidadao', listarDemandas);
+router.get('/cidadao', deprecationMiddleware, listarDemandas);
 
 /**
  * @swagger
  * /api/demandas/{protocolo}:
  *   get:
- *     summary: Busca uma demanda específica por protocolo e identificação do cidadão
+ *     summary: Busca uma demanda específica por protocolo (legado)
+ *     deprecated: true
  *     tags: [Demandas]
- *     parameters:
- *       - in: path
- *         name: protocolo
- *         required: true
- *         schema:
- *           type: string
- *         description: Número do protocolo
- *       - in: query
- *         name: cpf
- *         schema:
- *           type: string
- *         description: CPF do solicitante (opcional se UUID for enviado)
- *       - in: query
- *         name: uuid
- *         schema:
- *           type: string
- *         description: UUID do solicitante (opcional se CPF for enviado)
- *     responses:
- *       200:
- *         description: Demanda encontrada
- *       404:
- *         description: Demanda não encontrada
  */
-router.get('/:protocolo', buscarDemanda);
+router.get('/:protocolo', deprecationMiddleware, buscarDemanda);
 
 /**
  * @swagger
  * /api/demandas/{id}/historico:
  *   get:
- *     summary: Obtém o histórico de atualizações de uma demanda
+ *     summary: Obtém o histórico de atualizações de uma demanda (legado)
+ *     deprecated: true
  *     tags: [Demandas]
- *     parameters:
- *       - in: path
- *         name: id
- *         required: true
- *         schema:
- *           type: string
- *         description: ID do documento da demanda no Firestore
- *       - in: query
- *         name: cpf
- *         schema:
- *           type: string
- *         description: CPF do solicitante (opcional se UUID for enviado)
- *       - in: query
- *         name: uuid
- *         schema:
- *           type: string
- *         description: UUID do solicitante (opcional se CPF for enviado)
- *     responses:
- *       200:
- *         description: Lista de entradas do histórico
- *       404:
- *         description: Demanda não encontrada
  */
-router.get('/:id/historico', obterHistoricoDemanda);
+router.get('/:id/historico', deprecationMiddleware, obterHistoricoDemanda);
 
 export default router;

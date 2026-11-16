@@ -146,20 +146,18 @@ Authorization: Bearer <TOKEN_JWT_FIREBASE>
   ```json
   {
     "sucesso": true,
-    "mensagem": "Cidadão cadastrado com sucesso.",
-    "dados": {
-      "uuid": "a1b2c3d4-e5f6-7890-abcd-ef1234567890"
-    }
+    "mensagem": "Cidadão cadastrado com sucesso!",
+    "uuid": "a1b2c3d4-e5f6-7890-abcd-ef1234567890",
+    "jaCadastrado": false
   }
   ```
 - **Resposta `200 OK` (Cidadão Já Existente):**
   ```json
   {
     "sucesso": true,
-    "mensagem": "Cidadão recuperado.",
-    "dados": {
-      "uuid": "a1b2c3d4-e5f6-7890-abcd-ef1234567890"
-    }
+    "mensagem": "Cidadão já cadastrado.",
+    "uuid": "a1b2c3d4-e5f6-7890-abcd-ef1234567890",
+    "jaCadastrado": true
   }
   ```
 - **Erros Possíveis:** `400 Bad Request` (CPF ausente ou com dígitos verificadores inválidos).
@@ -169,17 +167,20 @@ Authorization: Bearer <TOKEN_JWT_FIREBASE>
 #### `POST /api/demandas` — Criação de Manifestação
 - **Finalidade:** Registra nova manifestação com geração atômica de protocolo anual sequencial e triagem automática.
 - **Autenticação:** Pública.
+- **Headers Suportados:**
+  - `Idempotency-Key`: UUID único para garantia de idempotência em retentativas.
 - **Payload de Requisição:**
   ```json
   {
     "cpf": "123.456.789-00",
     "descricao": "Buraco de grandes proporções na Avenida Principal em frente ao supermercado, atrapalhando o trânsito.",
+    "endereco": "Av. Principal, 1000 - Centro",
     "fotoUrl": "https://storage.googleapis.com/exemplo-bucket/foto.jpg",
     "latitude": -16.3721,
     "longitude": -39.5756
   }
   ```
-- **Campos Obrigatórios:** `cpf`, `descricao`.
+- **Campos Obrigatórios:** `cpf`, `descricao`, `endereco`.
 - **Campos Opcionais:** `fotoUrl`, `latitude`, `longitude`.
 - **Resposta `201 Created`:**
   ```json
@@ -188,19 +189,95 @@ Authorization: Bearer <TOKEN_JWT_FIREBASE>
     "mensagem": "Demanda registrada com sucesso!",
     "protocolo": "2026000001",
     "dados": {
+      "id": "abc123docId",
       "protocolo": "2026000001",
       "cpf": "123.456.789-00",
       "descricao": "Buraco de grandes proporções na Avenida Principal em frente ao supermercado...",
+      "endereco": "Av. Principal, 1000 - Centro",
       "fotoUrl": "https://storage.googleapis.com/exemplo-bucket/foto.jpg",
       "latitude": -16.3721,
       "longitude": -39.5756,
       "setor": "Infraestrutura",
-      "status": "Pendente",
+      "status": "PENDENTE",
       "data_criacao": "2026-10-23T22:00:00.000Z"
     }
   }
   ```
-- **Erros Possíveis:** `400 Bad Request` (CPF ou descrição ausentes/inválidos).
+- **Erros Possíveis:** `400 Bad Request` (CPF, descrição ou endereço ausentes/inválidos), `409 Conflict` (Chave de idempotência em processamento).
+
+---
+
+#### `POST /api/cidadao/demandas/consulta` — Consulta Resumida (Nível 1)
+- **Finalidade:** Lista resumida das manifestações vinculadas a um CPF (protegido por blind index).
+- **Autenticação:** Pública (sujeita a rate limiting de 30 req/min por IP e 10 req/min por CPF).
+- **Payload:**
+  ```json
+  {
+    "cpf": "123.456.789-00"
+  }
+  ```
+- **Resposta `200 OK`:**
+  ```json
+  {
+    "sucesso": true,
+    "quantidade": 1,
+    "dados": [
+      {
+        "id": "docId123",
+        "protocolo": "2026000001",
+        "descricao_resumida": "Buraco de grandes proporções...",
+        "status": "PENDENTE",
+        "status_label": "Pendente",
+        "data_criacao": "2026-10-23T22:00:00.000Z",
+        "data_atualizacao": "2026-10-23T22:00:00.000Z"
+      }
+    ]
+  }
+  ```
+
+---
+
+#### `POST /api/cidadao/demandas/detalhe` — Detalhe Completo e Histórico (Nível 2)
+- **Finalidade:** Consulta aprofundada de uma manifestação específica, com histórico completo, geolocalização e fotos.
+- **Proteção:** Rate limiting + Captcha Guard + Log de auditoria em `/auditoria_consultas`.
+- **Payload:**
+  ```json
+  {
+    "protocolo": "2026000001",
+    "cpf": "123.456.789-00",
+    "captcha_token": "token-opcional-em-dev"
+  }
+  ```
+- **Resposta `200 OK`:**
+  ```json
+  {
+    "sucesso": true,
+    "dados": {
+      "id": "docId123",
+      "protocolo": "2026000001",
+      "descricao": "Buraco de grandes proporções...",
+      "endereco": "Av. Principal, 1000 - Centro",
+      "fotoUrl": "https://storage.googleapis.com/...",
+      "latitude": -16.3721,
+      "longitude": -39.5756,
+      "setor": "Infraestrutura",
+      "status": "PENDENTE",
+      "status_label": "Pendente",
+      "data_criacao": "2026-10-23T22:00:00.000Z",
+      "data_atualizacao": "2026-10-23T22:00:00.000Z",
+      "historico": [
+        {
+          "id": "histId1",
+          "data": "2026-10-23T22:00:00.000Z",
+          "titulo": "Demanda registrada",
+          "descricao": "Abertura de manifestação pelo cidadão",
+          "autor_tipo": "cidadao",
+          "autor_nome": "Cidadão"
+        }
+      ]
+    }
+  }
+  ```
 
 ---
 

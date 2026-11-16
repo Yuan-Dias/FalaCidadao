@@ -1,11 +1,12 @@
-
 import { db } from '../config/firebase.js';
+import logger from '../utils/logger.js';
+import { AppError } from '../utils/AppError.js';
 
 /**
  * Registra uma ação no histórico de uma demanda.
  * @param demandaId - ID do documento da demanda no Firestore (ex: "AbC123...").
  * @param acao - Descrição legível da ação (ex: "Status alterado para 'Em execução'").
- * @param autor - E-mail do administrador que realizou a ação.
+ * @param autor - E-mail do administrador ou identificação de quem realizou a ação.
  */
 export const registrarHistorico = async (
     demandaId: string,
@@ -13,8 +14,7 @@ export const registrarHistorico = async (
     autor: string
 ): Promise<void> => {
     if (!demandaId || !acao || !autor) {
-        console.warn('registrarHistorico: parâmetros insuficientes.');
-        return;
+        throw new AppError('Parâmetros insuficientes para registrar histórico.', 400);
     }
 
     try {
@@ -28,6 +28,7 @@ export const registrarHistorico = async (
                 autor
             });
     } catch (error) {
-        console.error('Erro ao registrar histórico:', error);
+        logger.error('Erro ao registrar histórico no Firestore:', error);
+        throw error;
     }
 };

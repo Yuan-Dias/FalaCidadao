@@ -23,6 +23,29 @@ export const listarPostagens = async (req: Request, res: Response, next: NextFun
     }
 };
 
+export const obterPostagemPorId = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+    try {
+        const idRaw = req.params.id;
+        if (!idRaw || typeof idRaw !== 'string' || idRaw.trim() === '') {
+            throw new AppError('ID inválido ou ausente.', 400);
+        }
+        const id = idRaw.trim();
+
+        const docSnap = await db.collection('postagens').doc(id).get();
+        if (!docSnap.exists) {
+            throw new AppError('Postagem não encontrada.', 404);
+        }
+
+        res.json({
+            sucesso: true,
+            dados: { id: docSnap.id, ...docSnap.data() }
+        });
+    } catch (error) {
+        logger.error('Erro ao buscar postagem por ID:', error);
+        next(error);
+    }
+};
+
 export const listarPostagensAdmin = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
         const limite = parseInt(req.query.limite as string) || 20;
@@ -75,7 +98,7 @@ export const atualizarPostagem = async (req: Request, res: Response, next: NextF
         if (!idRaw || typeof idRaw !== 'string' || idRaw.trim() === '') {
             throw new AppError('ID inválido ou ausente.', 400);
         }
-        const id = idRaw;
+        const id = idRaw.trim();
 
         const { titulo, conteudo, protocolo } = req.body;
 
@@ -88,7 +111,13 @@ export const atualizarPostagem = async (req: Request, res: Response, next: NextF
             throw new AppError('Nenhum campo para atualizar.', 400);
         }
 
-        await db.collection('postagens').doc(id).update(atualizacoes);
+        const docRef = db.collection('postagens').doc(id);
+        const docSnap = await docRef.get();
+        if (!docSnap.exists) {
+            throw new AppError('Postagem não encontrada.', 404);
+        }
+
+        await docRef.update(atualizacoes);
         res.json({ sucesso: true, mensagem: 'Postagem atualizada.' });
     } catch (error) {
         logger.error('Erro ao atualizar postagem:', error);

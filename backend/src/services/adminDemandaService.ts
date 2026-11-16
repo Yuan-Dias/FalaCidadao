@@ -1,6 +1,11 @@
-import { listarTodasDemandas, atualizarDemanda } from '../repositories/adminDemandaRepository.js';
+import {
+    listarTodasDemandas,
+    atualizarDemandaComHistorico,
+    buscarDemandaPorIdAdmin,
+    buscarHistoricoDemandaAdmin
+} from '../repositories/adminDemandaRepository.js';
 import type { AdminDemanda } from '../models/adminDemandaModel.js';
-import { registrarHistorico } from "./historicoService.js";
+import { AppError } from '../utils/AppError.js';
 
 export const obterTodasDemandas = async (
     filtros?: any,
@@ -10,20 +15,50 @@ export const obterTodasDemandas = async (
     return listarTodasDemandas(filtros, ultimoId, limite);
 };
 
+export const obterDemandaPorIdAdmin = async (
+    id: string,
+    user: { tipo: string; setor: string | null }
+): Promise<AdminDemanda> => {
+    const demanda = await buscarDemandaPorIdAdmin(id);
+    if (!demanda) {
+        throw new AppError('Demanda não encontrada.', 404);
+    }
+    if (user.tipo === 'secretaria' && user.setor && demanda.setor && demanda.setor !== user.setor) {
+        throw new AppError('Acesso não autorizado para demandas de outro setor.', 403);
+    }
+    return demanda;
+};
+
+export const obterHistoricoAdmin = async (
+    id: string,
+    user: { tipo: string; setor: string | null }
+): Promise<any[]> => {
+    const demanda = await buscarDemandaPorIdAdmin(id);
+    if (!demanda) {
+        throw new AppError('Demanda não encontrada.', 404);
+    }
+    if (user.tipo === 'secretaria' && user.setor && demanda.setor && demanda.setor !== user.setor) {
+        throw new AppError('Acesso não autorizado para demandas de outro setor.', 403);
+    }
+    return buscarHistoricoDemandaAdmin(id);
+};
+
 export const atualizarDemandaAdmin = async (
     id: string,
     atualizacoes: { status?: string; setor?: string; descricao?: string },
     autor: string
 ): Promise<void> => {
-    await atualizarDemanda(id, atualizacoes);
+    const historicoAcoes: string[] = [];
 
     if (atualizacoes.status) {
-        await registrarHistorico(id, `Status alterado para "${atualizacoes.status}"`, autor);
+        historicoAcoes.push(`Status alterado para "${atualizacoes.status}"`);
     }
     if (atualizacoes.setor) {
-        await registrarHistorico(id, `Setor alterado para "${atualizacoes.setor}"`, autor);
+        historicoAcoes.push(`Setor alterado para "${atualizacoes.setor}"`);
     }
     if (atualizacoes.descricao) {
-        await registrarHistorico(id, 'Descrição atualizada', autor);
+        historicoAcoes.push('Descrição atualizada');
     }
+
+    await atualizarDemandaComHistorico(id, atualizacoes, historicoAcoes, autor);
 };

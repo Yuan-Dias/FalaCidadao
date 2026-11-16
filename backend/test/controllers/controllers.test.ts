@@ -1,0 +1,470 @@
+import { describe, it } from 'node:test';
+import assert from 'node:assert';
+import type { Request, Response, NextFunction } from 'express';
+import { criarDemanda, buscarDemanda, listarDemandas } from '../../src/controllers/demandaController.js';
+import { registrarCidadao } from '../../src/controllers/cidadaoController.js';
+import { login, recuperarSenha } from '../../src/controllers/authController.js';
+import {
+    editarDemanda,
+    obterDemanda,
+    obterHistoricoDemandaAdmin,
+    normalizarStatus
+} from '../../src/controllers/adminDemandaController.js';
+import { obterVariacoesStatus } from '../../src/repositories/adminDemandaRepository.js';
+import {
+    obterPostagemPorId,
+    criarPostagem,
+    atualizarPostagem
+} from '../../src/controllers/postagemController.js';
+import { authMiddleware } from '../../src/middleware/authMiddleware.js';
+import { errorHandler } from '../../src/middleware/errorHandler.js';
+import { AppError } from '../../src/utils/AppError.js';
+
+function createMockRes() {
+    let statusCode = 200;
+    let jsonBody: any = null;
+    const res: any = {
+        status(code: number) {
+            statusCode = code;
+            return res;
+        },
+        json(data: any) {
+            jsonBody = data;
+            return res;
+        },
+        getStatusCode: () => statusCode,
+        getJson: () => jsonBody,
+    };
+    return res;
+}
+
+describe('Controllers & Middlewares - Contratos de Validação e Segurança', () => {
+    describe('demandaController', () => {
+        it('criarDemanda deve rejeitar requisição sem CPF ou Descrição', async () => {
+            const req = { body: {} } as Request;
+            const res = createMockRes();
+            let erroCapturado: any = null;
+            const next: NextFunction = (err) => { erroCapturado = err; };
+
+            await criarDemanda(req, res, next);
+
+            assert.ok(erroCapturado instanceof AppError);
+            assert.strictEqual(erroCapturado.statusCode, 400);
+            assert.strictEqual(erroCapturado.message, 'CPF e Descrição são obrigatórios.');
+        });
+
+        it('criarDemanda deve rejeitar requisição com CPF inválido', async () => {
+            const req = {
+                body: { cpf: '12345678900', descricao: 'Poste com lâmpada apagada' }
+            } as Request;
+            const res = createMockRes();
+            let erroCapturado: any = null;
+            const next: NextFunction = (err) => { erroCapturado = err; };
+
+            await criarDemanda(req, res, next);
+
+            assert.ok(erroCapturado instanceof AppError);
+            assert.strictEqual(erroCapturado.statusCode, 400);
+            assert.strictEqual(erroCapturado.message, 'CPF inválido.');
+        });
+
+        it('buscarDemanda deve exigir protocolo válido e CPF/UUID', async () => {
+            const req = { params: { protocolo: '' }, query: {} } as unknown as Request;
+            const res = createMockRes();
+            let erroCapturado: any = null;
+            const next: NextFunction = (err) => { erroCapturado = err; };
+
+            await buscarDemanda(req, res, next);
+
+            assert.ok(erroCapturado instanceof AppError);
+            assert.strictEqual(erroCapturado.statusCode, 400);
+            assert.strictEqual(erroCapturado.message, 'Protocolo é obrigatório e deve ser uma string.');
+        });
+
+        it('listarDemandas deve exigir CPF ou UUID na query', async () => {
+            const req = { query: {} } as Request;
+            const res = createMockRes();
+            let erroCapturado: any = null;
+            const next: NextFunction = (err) => { erroCapturado = err; };
+
+            await listarDemandas(req, res, next);
+
+            assert.ok(erroCapturado instanceof AppError);
+            assert.strictEqual(erroCapturado.statusCode, 400);
+            assert.strictEqual(erroCapturado.message, 'CPF ou UUID são obrigatórios.');
+        });
+    });
+
+    describe('cidadaoController', () => {
+        it('registrarCidadao deve rejeitar requisição sem CPF', async () => {
+            const req = { body: {} } as Request;
+            const res = createMockRes();
+            let erroCapturado: any = null;
+            const next: NextFunction = (err) => { erroCapturado = err; };
+
+            await registrarCidadao(req, res, next);
+
+            assert.ok(erroCapturado instanceof AppError);
+            assert.strictEqual(erroCapturado.statusCode, 400);
+            assert.strictEqual(erroCapturado.message, 'CPF é obrigatório.');
+        });
+
+        it('registrarCidadao deve rejeitar CPF com formato ou dígitos inválidos', async () => {
+            const req = { body: { cpf: '000.000.000-00' } } as Request;
+            const res = createMockRes();
+            let erroCapturado: any = null;
+            const next: NextFunction = (err) => { erroCapturado = err; };
+
+            await registrarCidadao(req, res, next);
+
+            assert.ok(erroCapturado instanceof AppError);
+            assert.strictEqual(erroCapturado.statusCode, 400);
+            assert.strictEqual(erroCapturado.message, 'CPF inválido.');
+        });
+    });
+
+    describe('authController', () => {
+        it('login deve rejeitar requisição sem email ou senha', async () => {
+            const req = { body: {} } as Request;
+            const res = createMockRes();
+            let erroCapturado: any = null;
+            const next: NextFunction = (err) => { erroCapturado = err; };
+
+            await login(req, res, next);
+
+            assert.ok(erroCapturado instanceof AppError);
+            assert.strictEqual(erroCapturado.statusCode, 400);
+            assert.strictEqual(erroCapturado.message, 'E-mail e senha são obrigatórios.');
+        });
+
+        it('login com credenciais válidas deve retornar 200 e token JWT', async () => {
+            const originalFetch = globalThis.fetch;
+            globalThis.fetch = async () => ({
+                json: async () => ({ idToken: 'token-jwt-valido-123' })
+            }) as any;
+
+            try {
+                const req = { body: { email: 'gestor@prefeitura.ba.gov.br', senha: '123' } } as Request;
+                const res = createMockRes();
+                let erroCapturado: any = null;
+                const next: NextFunction = (err) => { erroCapturado = err; };
+
+                await login(req, res, next);
+
+                assert.strictEqual(erroCapturado, null);
+                assert.strictEqual(res.getStatusCode(), 200);
+                assert.deepStrictEqual(res.getJson(), { sucesso: true, token: 'token-jwt-valido-123' });
+            } finally {
+                globalThis.fetch = originalFetch;
+            }
+        });
+
+        it('login com credenciais inválidas deve retornar 401', async () => {
+            const originalFetch = globalThis.fetch;
+            globalThis.fetch = async () => ({
+                json: async () => ({ error: { message: 'INVALID_PASSWORD' } })
+            }) as any;
+
+            try {
+                const req = { body: { email: 'gestor@prefeitura.ba.gov.br', senha: 'errada' } } as Request;
+                const res = createMockRes();
+                let erroCapturado: any = null;
+                const next: NextFunction = (err) => { erroCapturado = err; };
+
+                await login(req, res, next);
+
+                assert.ok(erroCapturado instanceof AppError);
+                assert.strictEqual(erroCapturado.statusCode, 401);
+                assert.strictEqual(erroCapturado.message, 'Credenciais inválidas.');
+            } finally {
+                globalThis.fetch = originalFetch;
+            }
+        });
+
+        it('recuperarSenha deve rejeitar requisição sem email', async () => {
+            const req = { body: {} } as Request;
+            const res = createMockRes();
+            let erroCapturado: any = null;
+            const next: NextFunction = (err) => { erroCapturado = err; };
+
+            await recuperarSenha(req, res, next);
+
+            assert.ok(erroCapturado instanceof AppError);
+            assert.strictEqual(erroCapturado.statusCode, 400);
+            assert.strictEqual(erroCapturado.message, 'E-mail válido é obrigatório.');
+        });
+
+        it('recuperarSenha deve rejeitar email inválido sem arroba', async () => {
+            const req = { body: { email: 'emailinvalido.gov.br' } } as Request;
+            const res = createMockRes();
+            let erroCapturado: any = null;
+            const next: NextFunction = (err) => { erroCapturado = err; };
+
+            await recuperarSenha(req, res, next);
+
+            assert.ok(erroCapturado instanceof AppError);
+            assert.strictEqual(erroCapturado.statusCode, 400);
+            assert.strictEqual(erroCapturado.message, 'E-mail válido é obrigatório.');
+        });
+
+        it('recuperarSenha com sucesso deve retornar 200 e mensagem amigável', async () => {
+            const originalFetch = globalThis.fetch;
+            globalThis.fetch = async () => ({
+                json: async () => ({ email: 'gestor@prefeitura.ba.gov.br' })
+            }) as any;
+
+            try {
+                const req = { body: { email: 'gestor@prefeitura.ba.gov.br' } } as Request;
+                const res = createMockRes();
+                let erroCapturado: any = null;
+                const next: NextFunction = (err) => { erroCapturado = err; };
+
+                await recuperarSenha(req, res, next);
+
+                assert.strictEqual(erroCapturado, null);
+                assert.strictEqual(res.getStatusCode(), 200);
+                assert.strictEqual(res.getJson()?.sucesso, true);
+            } finally {
+                globalThis.fetch = originalFetch;
+            }
+        });
+
+        it('recuperarSenha com EMAIL_NOT_FOUND deve retornar 200 para prevenir enumeração de contas', async () => {
+            const originalFetch = globalThis.fetch;
+            globalThis.fetch = async () => ({
+                json: async () => ({ error: { message: 'EMAIL_NOT_FOUND' } })
+            }) as any;
+
+            try {
+                const req = { body: { email: 'naoexiste@prefeitura.ba.gov.br' } } as Request;
+                const res = createMockRes();
+                let erroCapturado: any = null;
+                const next: NextFunction = (err) => { erroCapturado = err; };
+
+                await recuperarSenha(req, res, next);
+
+                assert.strictEqual(erroCapturado, null);
+                assert.strictEqual(res.getStatusCode(), 200);
+                assert.strictEqual(res.getJson()?.sucesso, true);
+            } finally {
+                globalThis.fetch = originalFetch;
+            }
+        });
+
+        it('recuperarSenha com TOO_MANY_ATTEMPTS_TRY_LATER deve retornar erro 429', async () => {
+            const originalFetch = globalThis.fetch;
+            globalThis.fetch = async () => ({
+                json: async () => ({ error: { message: 'TOO_MANY_ATTEMPTS_TRY_LATER' } })
+            }) as any;
+
+            try {
+                const req = { body: { email: 'spam@prefeitura.ba.gov.br' } } as Request;
+                const res = createMockRes();
+                let erroCapturado: any = null;
+                const next: NextFunction = (err) => { erroCapturado = err; };
+
+                await recuperarSenha(req, res, next);
+
+                assert.ok(erroCapturado instanceof AppError);
+                assert.strictEqual(erroCapturado.statusCode, 429);
+            } finally {
+                globalThis.fetch = originalFetch;
+            }
+        });
+    });
+
+    describe('adminDemandaController', () => {
+        it('normalizarStatus deve mapear variações de status para os padrões canônicos', () => {
+            assert.strictEqual(normalizarStatus('Em andamento'), 'Em execução');
+            assert.strictEqual(normalizarStatus('em andamento'), 'Em execução');
+            assert.strictEqual(normalizarStatus('em execucao'), 'Em execução');
+            assert.strictEqual(normalizarStatus('Resolvida'), 'Resolvido');
+            assert.strictEqual(normalizarStatus('resolvida'), 'Resolvido');
+            assert.strictEqual(normalizarStatus('concluida'), 'Resolvido');
+            assert.strictEqual(normalizarStatus('Pendente'), 'Pendente');
+            assert.strictEqual(normalizarStatus('registrada'), 'Pendente');
+            assert.strictEqual(normalizarStatus('Em análise'), 'Em análise');
+            assert.strictEqual(normalizarStatus('OutroStatus'), 'OutroStatus');
+        });
+
+        it('obterVariacoesStatus deve incluir sinônimos legados para compatibilidade com registros antigos', () => {
+            const variacoesExecucao = obterVariacoesStatus('Em andamento');
+            assert.ok(variacoesExecucao.includes('Em andamento'));
+            assert.ok(variacoesExecucao.includes('Em execução'));
+
+            const variacoesResolvido = obterVariacoesStatus('Resolvida');
+            assert.ok(variacoesResolvido.includes('Resolvida'));
+            assert.ok(variacoesResolvido.includes('Resolvido'));
+
+            const variacoesPendente = obterVariacoesStatus('Registrada');
+            assert.ok(variacoesPendente.includes('Registrada'));
+            assert.ok(variacoesPendente.includes('Pendente'));
+        });
+
+        it('editarDemanda deve rejeitar requisição com ID inválido ou ausente', async () => {
+            const req = { params: { id: '   ' }, body: { status: 'Pendente' } } as unknown as Request;
+            const res = createMockRes();
+            let erroCapturado: any = null;
+            const next: NextFunction = (err) => { erroCapturado = err; };
+
+            await editarDemanda(req, res, next);
+
+            assert.ok(erroCapturado instanceof AppError);
+            assert.strictEqual(erroCapturado.statusCode, 400);
+            assert.strictEqual(erroCapturado.message, 'ID inválido.');
+        });
+
+        it('editarDemanda deve rejeitar requisição sem nenhum campo para atualizar', async () => {
+            const req = { params: { id: 'demanda-123' }, body: {} } as unknown as Request;
+            const res = createMockRes();
+            let erroCapturado: any = null;
+            const next: NextFunction = (err) => { erroCapturado = err; };
+
+            await editarDemanda(req, res, next);
+
+            assert.ok(erroCapturado instanceof AppError);
+            assert.strictEqual(erroCapturado.statusCode, 400);
+            assert.strictEqual(erroCapturado.message, 'Informe ao menos um campo para atualização (status, setor ou descrição).');
+        });
+
+        it('obterDemanda deve rejeitar ID vazio', async () => {
+            const req = { params: { id: '' } } as unknown as Request;
+            const res = createMockRes();
+            let erroCapturado: any = null;
+            const next: NextFunction = (err) => { erroCapturado = err; };
+
+            await obterDemanda(req, res, next);
+
+            assert.ok(erroCapturado instanceof AppError);
+            assert.strictEqual(erroCapturado.statusCode, 400);
+            assert.strictEqual(erroCapturado.message, 'ID inválido.');
+        });
+
+        it('obterHistoricoDemandaAdmin deve rejeitar ID vazio', async () => {
+            const req = { params: { id: '  ' } } as unknown as Request;
+            const res = createMockRes();
+            let erroCapturado: any = null;
+            const next: NextFunction = (err) => { erroCapturado = err; };
+
+            await obterHistoricoDemandaAdmin(req, res, next);
+
+            assert.ok(erroCapturado instanceof AppError);
+            assert.strictEqual(erroCapturado.statusCode, 400);
+            assert.strictEqual(erroCapturado.message, 'ID inválido.');
+        });
+    });
+
+    describe('postagemController', () => {
+        it('obterPostagemPorId deve rejeitar requisição com ID vazio', async () => {
+            const req = { params: { id: ' ' } } as unknown as Request;
+            const res = createMockRes();
+            let erroCapturado: any = null;
+            const next: NextFunction = (err) => { erroCapturado = err; };
+
+            await obterPostagemPorId(req, res, next);
+
+            assert.ok(erroCapturado instanceof AppError);
+            assert.strictEqual(erroCapturado.statusCode, 400);
+            assert.strictEqual(erroCapturado.message, 'ID inválido ou ausente.');
+        });
+
+        it('criarPostagem deve exigir titulo e conteudo', async () => {
+            const req = { body: { titulo: '' } } as Request;
+            const res = createMockRes();
+            let erroCapturado: any = null;
+            const next: NextFunction = (err) => { erroCapturado = err; };
+
+            await criarPostagem(req, res, next);
+
+            assert.ok(erroCapturado instanceof AppError);
+            assert.strictEqual(erroCapturado.statusCode, 400);
+            assert.strictEqual(erroCapturado.message, 'Título e conteúdo são obrigatórios.');
+        });
+
+        it('atualizarPostagem deve rejeitar ID vazio', async () => {
+            const req = { params: { id: '' }, body: { titulo: 'Novo' } } as unknown as Request;
+            const res = createMockRes();
+            let erroCapturado: any = null;
+            const next: NextFunction = (err) => { erroCapturado = err; };
+
+            await atualizarPostagem(req, res, next);
+
+            assert.ok(erroCapturado instanceof AppError);
+            assert.strictEqual(erroCapturado.statusCode, 400);
+            assert.strictEqual(erroCapturado.message, 'ID inválido ou ausente.');
+        });
+
+        it('atualizarPostagem deve rejeitar requisição sem alterações', async () => {
+            const req = { params: { id: 'post-1' }, body: {} } as unknown as Request;
+            const res = createMockRes();
+            let erroCapturado: any = null;
+            const next: NextFunction = (err) => { erroCapturado = err; };
+
+            await atualizarPostagem(req, res, next);
+
+            assert.ok(erroCapturado instanceof AppError);
+            assert.strictEqual(erroCapturado.statusCode, 400);
+            assert.strictEqual(erroCapturado.message, 'Nenhum campo para atualizar.');
+        });
+    });
+
+    describe('authMiddleware', () => {
+        it('deve retornar 401 se cabeçalho Authorization não for informado', async () => {
+            const req = { headers: {} } as Request;
+            const res = createMockRes();
+            let nextChamado = false;
+            const next: NextFunction = () => { nextChamado = true; };
+
+            await authMiddleware(req, res, next);
+
+            assert.strictEqual(nextChamado, false);
+            assert.strictEqual(res.getStatusCode(), 401);
+            assert.deepStrictEqual(res.getJson(), { erro: 'Token de autenticação não fornecido.' });
+        });
+
+        it('deve retornar 401 se token Bearer for vazio ou malformado', async () => {
+            const req = { headers: { authorization: 'Bearer ' } } as Request;
+            const res = createMockRes();
+            let nextChamado = false;
+            const next: NextFunction = () => { nextChamado = true; };
+
+            await authMiddleware(req, res, next);
+
+            assert.strictEqual(nextChamado, false);
+            assert.strictEqual(res.getStatusCode(), 401);
+            assert.deepStrictEqual(res.getJson(), { erro: 'Token malformado.' });
+        });
+    });
+
+    describe('errorHandler', () => {
+        it('deve padronizar resposta JSON com statusCode do AppError', () => {
+            const erro = new AppError('Dados inconsistentes.', 422);
+            const req = { method: 'POST', originalUrl: '/api/teste' } as Request;
+            const res = createMockRes();
+            const next: NextFunction = () => {};
+
+            errorHandler(erro, req, res, next);
+
+            assert.strictEqual(res.getStatusCode(), 422);
+            assert.deepStrictEqual(res.getJson(), {
+                sucesso: false,
+                erro: 'Dados inconsistentes.'
+            });
+        });
+
+        it('deve usar 500 por padrão para erros não tratados', () => {
+            const erro = new Error('Falha inesperada');
+            const req = { method: 'GET', originalUrl: '/api/teste' } as Request;
+            const res = createMockRes();
+            const next: NextFunction = () => {};
+
+            errorHandler(erro, req, res, next);
+
+            assert.strictEqual(res.getStatusCode(), 500);
+            assert.deepStrictEqual(res.getJson(), {
+                sucesso: false,
+                erro: 'Falha inesperada'
+            });
+        });
+    });
+});

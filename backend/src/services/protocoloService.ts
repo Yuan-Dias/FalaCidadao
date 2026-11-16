@@ -1,7 +1,7 @@
 import { db } from '../config/firebase.js';
 
 /**
- * Gera o próximo protocolo numérico sequencial no formato AAAAMMDDDNNNNNN.
+ * Gera o próximo protocolo numérico sequencial no formato AAAANNNNNN (ex: 2026000001).
  * O contador é mantido em /config/sequences/contadores/demandas.
  * Se o documento não existir, inicia com 1.
  */
@@ -14,7 +14,10 @@ export const obterProximoProtocolo = async (): Promise<string> => {
 
     const novoNumero = await db.runTransaction(async (transaction) => {
         const doc = await transaction.get(contadorRef);
-        const atual: number = doc.exists ? doc.data()?.proximoNumero : 1;
+        const data = doc.exists ? doc.data() : null;
+        const atual: number = (data && typeof data.proximoNumero === 'number' && data.proximoNumero > 0)
+            ? data.proximoNumero
+            : 1;
         const proximo = atual + 1;
 
         transaction.set(contadorRef, { proximoNumero: proximo }, { merge: true });

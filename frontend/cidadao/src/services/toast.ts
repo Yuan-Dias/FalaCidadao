@@ -32,5 +32,11 @@ export const toastService = {
   },
   success(message: string) {
     this.show(message, 'success');
+  },
+  warning(message: string) {
+    this.show(message, 'warning');
+  },
+  info(message: string) {
+    this.show(message, 'info');
   }
 };

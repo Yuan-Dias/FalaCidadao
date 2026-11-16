@@ -4,7 +4,7 @@ import type { CodigoErro } from '@falacidadao/shared';
 import { toastService } from './toast.js';
 
 export const api = axios.create({
-  baseURL: import.meta.env.VITE_API_URL || '/api',
+  baseURL: (typeof import.meta !== 'undefined' && (import.meta as any).env?.VITE_API_URL) || '/api',
   timeout: 15000,
   headers: {
     'Content-Type': 'application/json',

@@ -1,7 +1,52 @@
-import { useNavigate } from 'react-router-dom';
+import { useState } from 'react';
+import { useNavigate, useLocation } from 'react-router-dom';
+import { formataProtocolo, formataData } from '../utils/format.js';
+import { toastService } from '../services/toast.js';
+
+interface LocationState {
+  protocolo?: string;
+  demanda?: {
+    protocolo?: string;
+    descricao?: string;
+    endereco?: string;
+    data_criacao?: string;
+    setor?: string;
+  };
+}
 
 export default function ConfirmacaoProtocolo() {
   const navigate = useNavigate();
+  const location = useLocation();
+  const state = (location.state as LocationState) || {};
+
+  const [copiado, setCopiado] = useState(false);
+
+  const protocolo = state.protocolo || state.demanda?.protocolo || '2026-000000';
+  const dataCriacao = state.demanda?.data_criacao || new Date().toISOString();
+  const descricao = state.demanda?.descricao || 'Solicitação registrada no Fala Cidadão.';
+  const endereco = state.demanda?.endereco || 'Endereço registrado na demanda.';
+
+  const handleCopiarProtocolo = async () => {
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        await navigator.clipboard.writeText(protocolo);
+      } else {
+        // Fallback básico para browsers sem clipboard API moderna
+        const textArea = document.createElement('textarea');
+        textArea.value = protocolo;
+        document.body.appendChild(textArea);
+        textArea.select();
+        document.execCommand('copy');
+        document.body.removeChild(textArea);
+      }
+
+      setCopiado(true);
+      toastService.success('Número de protocolo copiado para a área de transferência!');
+      setTimeout(() => setCopiado(false), 2500);
+    } catch {
+      toastService.warning('Não foi possível copiar automaticamente.');
+    }
+  };
 
   return (
     <div className="min-h-screen bg-white flex flex-col items-center font-sans antialiased text-slate-800 pb-12">
@@ -28,16 +73,35 @@ export default function ConfirmacaoProtocolo() {
 
         <div className="w-full bg-[#F4F9F5] rounded-3xl p-6 flex flex-col items-center mb-10 border border-[#E8F3EB]">
           <span className="text-[13px] text-gray-500 font-medium mb-3">Seu número de protocolo é:</span>
-          <div className="text-[30px] font-black text-[#288C4E] tracking-tight leading-none mb-2">
-            2024 0523 0001
+          <div className="text-[28px] font-black text-[#288C4E] tracking-tight leading-none mb-2 select-all">
+            {formataProtocolo(protocolo)}
           </div>
-          <span className="text-[13px] text-gray-400 mb-5">23/05/2024 às 14:32</span>
+          <span className="text-[13px] text-gray-400 mb-5">{formataData(dataCriacao)}</span>
           
-          <button className="flex items-center gap-2 bg-white border border-[#E2E8F0] px-5 py-2 rounded-xl text-[13px] font-bold text-[#0B2341] shadow-xs active:bg-gray-50 transition-colors cursor-pointer">
-            <svg className="w-4 h-4 text-gray-400" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" d="M15.75 17.25v3.375c0 .621-.504 1.125-1.125 1.125h-9.75a1.125 1.125 0 01-1.125-1.125V7.875c0-.621.504-1.125 1.125-1.125H6.75a9.06 9.06 0 011.5.124m7.5 10.376h3.375c.621 0 1.125-.504 1.125-1.125V11.25c0-4.46-3.243-8.161-7.5-8.876a9.06 9.06 0 00-1.5-.124H9.375c-.621 0-1.125.504-1.125 1.125v3.5m7.5 10.375H9.375a1.125 1.125 0 01-1.125-1.125v-9.25m12 6.625v-1.875a3.375 3.375 0 00-3.375-3.375h-1.5a1.125 1.125 0 01-1.125-1.125v-1.5a3.375 3.375 0 00-3.375-3.375H9.75" />
-            </svg>
-            Copiar protocolo
+          <button 
+            type="button"
+            onClick={handleCopiarProtocolo}
+            className={`flex items-center gap-2 px-5 py-2 rounded-xl text-[13px] font-bold shadow-xs transition-all cursor-pointer ${
+              copiado 
+                ? 'bg-[#288C4E] text-white border border-[#288C4E]' 
+                : 'bg-white border border-[#E2E8F0] text-[#0B2341] hover:bg-gray-50 active:bg-gray-100'
+            }`}
+          >
+            {copiado ? (
+              <>
+                <svg className="w-4 h-4 text-white" fill="none" stroke="currentColor" strokeWidth="2.5" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M4.5 12.75l6 6 9-13.5" />
+                </svg>
+                <span>Protocolo copiado!</span>
+              </>
+            ) : (
+              <>
+                <svg className="w-4 h-4 text-gray-400" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M15.75 17.25v3.375c0 .621-.504 1.125-1.125 1.125h-9.75a1.125 1.125 0 01-1.125-1.125V7.875c0-.621.504-1.125 1.125-1.125H6.75a9.06 9.06 0 011.5.124m7.5 10.376h3.375c.621 0 1.125-.504 1.125-1.125V11.25c0-4.46-3.243-8.161-7.5-8.876a9.06 9.06 0 00-1.5-.124H9.375c-.621 0-1.125.504-1.125 1.125v3.5m7.5 10.375H9.375a1.125 1.125 0 01-1.125-1.125v-9.25m12 6.625v-1.875a3.375 3.375 0 00-3.375-3.375h-1.5a1.125 1.125 0 01-1.125-1.125v-1.5a3.375 3.375 0 00-3.375-3.375H9.75" />
+                </svg>
+                <span>Copiar protocolo</span>
+              </>
+            )}
           </button>
         </div>
 
@@ -52,7 +116,7 @@ export default function ConfirmacaoProtocolo() {
             </div>
             <div className="flex flex-col">
               <span className="text-[14px] font-bold text-[#0B2341]">Descrição</span>
-              <p className="text-gray-500 text-[13px]">Buraco grande na via está dificultando o trânsito de veículos.</p>
+              <p className="text-gray-500 text-[13px]">{descricao}</p>
             </div>
           </div>
 
@@ -65,7 +129,7 @@ export default function ConfirmacaoProtocolo() {
             </div>
             <div className="flex flex-col">
               <span className="text-[14px] font-bold text-[#0B2341]">Endereço</span>
-              <p className="text-gray-500 text-[13px]">Rua das Flores, 123 - Centro, Cidade/UF</p>
+              <p className="text-gray-500 text-[13px]">{endereco}</p>
             </div>
           </div>
         </div>
@@ -83,20 +147,23 @@ export default function ConfirmacaoProtocolo() {
 
         <div className="w-full flex flex-col gap-3">
           <button 
+            type="button"
             onClick={() => navigate('/HomeDemandas')}
-            className="w-full bg-[#288C4E] text-white font-bold h-[54px] rounded-xl shadow-sm active:bg-[#1f6d3d] transition-colors cursor-pointer"
+            className="w-full bg-[#288C4E] text-white font-bold h-[54px] rounded-xl shadow-sm hover:bg-[#1f6d3d] active:bg-[#18532f] transition-colors cursor-pointer"
           >
             Ver minhas demandas
           </button>
           
           <button 
+            type="button"
             onClick={() => navigate('/RegistrarDemanda')}
-            className="w-full bg-white border border-gray-200 text-[#0B2341] font-bold h-[54px] rounded-xl active:bg-gray-50 transition-colors cursor-pointer"
+            className="w-full bg-white border border-gray-200 text-[#0B2341] font-bold h-[54px] rounded-xl hover:bg-gray-50 active:bg-gray-100 transition-colors cursor-pointer"
           >
             Registrar nova demanda
           </button>
 
           <button 
+            type="button"
             onClick={() => navigate('/AcessarDemanda')}
             className="w-full text-gray-400 font-bold h-[44px] rounded-xl hover:text-gray-600 active:bg-gray-50 transition-colors cursor-pointer mt-1 text-[14px]"
           >

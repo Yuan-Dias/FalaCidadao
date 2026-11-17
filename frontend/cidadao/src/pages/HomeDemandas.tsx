@@ -4,6 +4,7 @@ import { demandaService, type DemandaResumo, type DemandaDetalhe } from '../serv
 import { postagemService, type Postagem } from '../services/postagemService.js';
 import { formataProtocolo, formataData } from '../utils/format.js';
 import { toastService } from '../services/toast.js';
+import { DemandaCardSkeleton } from '../components/Skeleton.js';
 
 const getStatusStyle = (status: string, label: string) => {
   const norm = (label || status || '').toLowerCase();
@@ -57,6 +58,18 @@ export default function HomeDemandas() {
   const [isNotificationsOpen, setIsNotificationsOpen] = useState(false);
   const [avisosMural, setAvisosMural] = useState<Postagem[]>([]);
   const [carregandoAvisos, setCarregandoAvisos] = useState(false);
+
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        if (selectedDemanda) setSelectedDemanda(null);
+        if (isNotificationsOpen) setIsNotificationsOpen(false);
+        if (isFilterDropdownOpen) setIsFilterDropdownOpen(false);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [selectedDemanda, isNotificationsOpen, isFilterDropdownOpen]);
 
   const carregarDemandas = useCallback(async (cpfParaConsultar: string) => {
     setCarregando(true);
@@ -236,12 +249,10 @@ export default function HomeDemandas() {
           {/* Lista de Demandas Reais */}
           <div className="flex flex-col gap-3">
             {carregando ? (
-              <div className="flex flex-col gap-3 py-6 items-center justify-center">
-                <svg className="w-8 h-8 text-[#288C4E] animate-spin" viewBox="0 0 24 24" fill="none">
-                  <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
-                  <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z"></path>
-                </svg>
-                <span className="text-[13px] text-gray-400">Carregando suas demandas...</span>
+              <div className="flex flex-col gap-3 py-1" aria-busy="true" aria-label="Carregando demandas">
+                <DemandaCardSkeleton />
+                <DemandaCardSkeleton />
+                <DemandaCardSkeleton />
               </div>
             ) : erro ? (
               <div className="bg-red-50 border border-red-100 rounded-2xl p-5 text-center flex flex-col items-center gap-2">
@@ -249,7 +260,7 @@ export default function HomeDemandas() {
                 <button
                   type="button"
                   onClick={() => cpf && carregarDemandas(cpf)}
-                  className="text-[12px] font-bold text-white bg-red-600 px-4 py-1.5 rounded-lg hover:bg-red-700 transition-colors cursor-pointer"
+                  className="text-[12px] font-bold text-white bg-red-600 px-4 py-1.5 rounded-lg hover:bg-red-700 focus:outline-none focus:ring-2 focus:ring-red-500 transition-colors cursor-pointer"
                 >
                   Tentar novamente
                 </button>
@@ -262,8 +273,17 @@ export default function HomeDemandas() {
                 return (
                   <div 
                     key={item.id || item.protocolo} 
+                    role="button"
+                    tabIndex={0}
+                    aria-label={`Ver detalhes do protocolo ${item.protocolo}`}
                     onClick={() => handleAbrirDetalhe(item)}
-                    className="w-full bg-white border border-slate-100 rounded-2xl p-4 shadow-3xs flex items-center justify-between gap-3 relative cursor-pointer hover:border-slate-200 hover:shadow-2xs transition-all"
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        handleAbrirDetalhe(item);
+                      }
+                    }}
+                    className="w-full bg-white border border-slate-100 rounded-2xl p-4 shadow-3xs flex items-center justify-between gap-3 relative cursor-pointer hover:border-slate-200 hover:shadow-2xs focus:outline-none focus:ring-2 focus:ring-[#288C4E] focus:ring-offset-2 transition-all"
                   >
                     <div className="flex-1 flex flex-col gap-2">
                       <div className="flex items-center justify-between">
@@ -385,16 +405,22 @@ export default function HomeDemandas() {
       {/* Modal / Bottom Sheet de Avisos */}
       {isNotificationsOpen && (
         <div className="fixed inset-0 bg-black/40 backdrop-blur-xs flex items-end justify-center z-50">
-          <div className="bg-white w-full max-w-[360px] rounded-t-3xl p-6 flex flex-col max-h-[85vh] shadow-xl overflow-y-auto overflow-x-hidden">
+          <div 
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="notif-modal-titulo"
+            className="bg-white w-full max-w-[360px] rounded-t-3xl p-6 flex flex-col max-h-[85vh] shadow-xl overflow-y-auto overflow-x-hidden"
+          >
             <div className="flex items-center justify-between mb-6 sticky top-0 bg-white pb-2 z-10">
               <div className="flex flex-col">
                 <span className="text-[11px] text-gray-400 font-medium">Mural Geral</span>
-                <span className="text-[16px] font-black text-[#0B2341]">Avisos e Alertas</span>
+                <span id="notif-modal-titulo" className="text-[16px] font-black text-[#0B2341]">Avisos e Alertas</span>
               </div>
               <button 
                 type="button"
+                aria-label="Fechar avisos"
                 onClick={() => setIsNotificationsOpen(false)} 
-                className="w-8 h-8 rounded-full bg-gray-100 flex items-center justify-center text-gray-500 font-bold text-[14px] cursor-pointer hover:bg-gray-200"
+                className="w-8 h-8 rounded-full bg-gray-100 flex items-center justify-center text-gray-500 font-bold text-[14px] cursor-pointer hover:bg-gray-200 focus:outline-none focus:ring-2 focus:ring-[#288C4E]"
               >
                 ✕
               </button>
@@ -453,18 +479,24 @@ export default function HomeDemandas() {
       {/* Modal / Bottom Sheet de Detalhes Reais com Histórico */}
       {selectedDemanda && (
         <div className="fixed inset-0 bg-black/40 backdrop-blur-xs flex items-end justify-center z-50">
-          <div className="bg-white w-full max-w-[360px] rounded-t-3xl p-6 flex flex-col max-h-[85vh] shadow-xl overflow-y-auto overflow-x-hidden">
+          <div 
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="detalhe-modal-titulo"
+            className="bg-white w-full max-w-[360px] rounded-t-3xl p-6 flex flex-col max-h-[85vh] shadow-xl overflow-y-auto overflow-x-hidden"
+          >
             <div className="flex items-center justify-between mb-6 sticky top-0 bg-white pb-2 z-10">
               <div className="flex flex-col">
                 <span className="text-[11px] text-gray-400 font-medium">Protocolo</span>
-                <span className="text-[16px] font-black text-[#0B2341]">
+                <span id="detalhe-modal-titulo" className="text-[16px] font-black text-[#0B2341]">
                   {formataProtocolo(selectedDemanda.protocolo)}
                 </span>
               </div>
               <button 
                 type="button"
+                aria-label="Fechar detalhes da demanda"
                 onClick={() => setSelectedDemanda(null)} 
-                className="w-8 h-8 rounded-full bg-gray-100 flex items-center justify-center text-gray-500 font-bold text-[14px] cursor-pointer hover:bg-gray-200"
+                className="w-8 h-8 rounded-full bg-gray-100 flex items-center justify-center text-gray-500 font-bold text-[14px] cursor-pointer hover:bg-gray-200 focus:outline-none focus:ring-2 focus:ring-[#288C4E]"
               >
                 ✕
               </button>

@@ -61,7 +61,8 @@ export default function AcessarDemanda() {
           <button 
             type="button"
             onClick={() => navigate('/')} 
-            className="text-slate-800 p-1 -ml-1 cursor-pointer hover:bg-gray-100 rounded-lg transition-colors"
+            aria-label="Voltar para a página inicial"
+            className="text-slate-800 p-1 -ml-1 cursor-pointer hover:bg-gray-100 rounded-lg transition-colors focus:outline-none focus:ring-2 focus:ring-[#288C4E]"
           >
             <svg className="w-6 h-6" fill="none" stroke="currentColor" strokeWidth="2.5" viewBox="0 0 24 24">
               <path strokeLinecap="round" strokeLinejoin="round" d="M10.5 19.5L3 12m0 0l7.5-7.5M3 12h18" />
@@ -90,20 +91,24 @@ export default function AcessarDemanda() {
         <form onSubmit={handleAcessar} className="w-full flex flex-col flex-1">
           <div className="w-full bg-[#F8FAFC] border border-gray-100 rounded-3xl p-6 mb-6 shadow-xs">
             <div className="flex flex-col gap-2">
-              <label className="text-[14px] font-bold text-[#0B2341]">CPF <span className="text-red-500">*</span></label>
+              <label htmlFor="cpf-input" className="text-[14px] font-bold text-[#0B2341]">CPF <span className="text-red-500">*</span></label>
               <input 
+                id="cpf-input"
                 type="text" 
                 value={cpf}
                 onChange={handleCpfChange}
                 placeholder="000.000.000-00" 
-                className={`w-full h-[54px] bg-white border rounded-xl px-4 text-[16px] focus:outline-none transition-colors ${
-                  erroCpf ? 'border-red-500 focus:border-red-600' : 'border-gray-200 focus:border-[#288C4E]'
+                aria-required="true"
+                aria-invalid={!!erroCpf}
+                aria-describedby={erroCpf ? "erro-cpf" : undefined}
+                className={`w-full h-[54px] bg-white border rounded-xl px-4 text-[16px] focus:outline-none focus:ring-2 focus:ring-[#288C4E] focus:ring-offset-1 transition-colors ${
+                  erroCpf ? 'border-red-500 focus:border-red-600 focus:ring-red-400' : 'border-gray-200 focus:border-[#288C4E]'
                 }`}
                 disabled={carregando}
                 required
               />
               {erroCpf ? (
-                <span className="text-[12px] text-red-500 font-medium">{erroCpf}</span>
+                <span id="erro-cpf" role="alert" className="text-[12px] text-red-500 font-medium">{erroCpf}</span>
               ) : (
                 <div className="flex items-center gap-2 mt-2">
                   <svg className="w-4 h-4 text-[#288C4E]" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">

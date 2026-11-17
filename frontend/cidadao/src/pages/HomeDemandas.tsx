@@ -1,7 +1,6 @@
 import { useState, useEffect, useCallback } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { demandaService, type DemandaResumo, type DemandaDetalhe } from '../services/demandaService.js';
-import { postagemService, type Postagem } from '../services/postagemService.js';
 import { formataProtocolo, formataData } from '../utils/format.js';
 import { toastService } from '../services/toast.js';
 import { DemandaCardSkeleton } from '../components/Skeleton.js';
@@ -55,21 +54,17 @@ export default function HomeDemandas() {
 
   const [statusFiltro, setStatusFiltro] = useState<string>('Todos');
   const [isFilterDropdownOpen, setIsFilterDropdownOpen] = useState(false);
-  const [isNotificationsOpen, setIsNotificationsOpen] = useState(false);
-  const [avisosMural, setAvisosMural] = useState<Postagem[]>([]);
-  const [carregandoAvisos, setCarregandoAvisos] = useState(false);
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         if (selectedDemanda) setSelectedDemanda(null);
-        if (isNotificationsOpen) setIsNotificationsOpen(false);
         if (isFilterDropdownOpen) setIsFilterDropdownOpen(false);
       }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [selectedDemanda, isNotificationsOpen, isFilterDropdownOpen]);
+  }, [selectedDemanda, isFilterDropdownOpen]);
 
   const carregarDemandas = useCallback(async (cpfParaConsultar: string) => {
     setCarregando(true);
@@ -93,13 +88,6 @@ export default function HomeDemandas() {
       return;
     }
     carregarDemandas(cpf);
-
-    // Carrega comunicados públicos para o mural
-    setCarregandoAvisos(true);
-    postagemService.listar(5)
-      .then((res) => setAvisosMural(res.postagens))
-      .catch(() => {})
-      .finally(() => setCarregandoAvisos(false));
   }, [cpf, carregarDemandas, navigate]);
 
   const handleAbrirDetalhe = async (resumo: DemandaResumo) => {
@@ -131,7 +119,7 @@ export default function HomeDemandas() {
   }).length;
 
   return (
-    <div className="min-h-screen bg-[#F8FAFC] flex flex-col items-center font-sans antialiased text-slate-800 pb-28">
+    <div className="min-h-screen bg-[#F8FAFC] flex flex-col items-center font-sans antialiased text-slate-800 pb-10">
       <div className="w-full max-w-[360px] flex flex-col flex-1 mx-auto px-4 relative">
         
         {/* Top Header */}
@@ -151,17 +139,6 @@ export default function HomeDemandas() {
               Minhas demandas
             </h2>
           </div>
-          <button 
-            type="button"
-            onClick={() => setIsNotificationsOpen(true)} 
-            className="text-slate-700 p-1 -mr-1 relative cursor-pointer active:opacity-60 transition-opacity"
-            title="Avisos da Prefeitura"
-          >
-            <span className="absolute top-1 right-1 w-2 h-2 bg-red-500 rounded-full"></span>
-            <svg className="w-6 h-6" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" d="M14.857 17.082a23.848 23.848 0 005.454-1.31A8.967 8.967 0 0118 9.75v-.7V9A6 6 0 006 9v.75a8.967 8.967 0 01-2.312 6.022c1.733.64 3.56 1.085 5.455 1.31m5.714 0a24.255 24.255 0 01-5.714 0m5.714 0a3 3 0 11-5.714 0" />
-            </svg>
-          </button>
         </div>
 
         <div className="w-full flex flex-col transition-all duration-200">
@@ -369,113 +346,13 @@ export default function HomeDemandas() {
       <button 
         type="button"
         onClick={() => navigate('/RegistrarDemanda')}
-        className="fixed bottom-24 right-6 w-14 h-14 bg-[#288C4E] text-white rounded-full shadow-lg flex items-center justify-center cursor-pointer active:scale-95 transition-all z-40 hover:bg-[#1f6d3d]"
+        className="fixed bottom-6 right-6 w-14 h-14 bg-[#288C4E] text-white rounded-full shadow-lg flex items-center justify-center cursor-pointer active:scale-95 transition-all z-40 hover:bg-[#1f6d3d]"
         title="Registrar nova demanda"
       >
         <svg className="w-7 h-7" fill="none" stroke="currentColor" strokeWidth="3" viewBox="0 0 24 24">
           <path strokeLinecap="round" strokeLinejoin="round" d="M12 4.5v15m7.5-7.5h-15" />
         </svg>
       </button>
-
-      {/* Bottom Navigation */}
-      <nav className="fixed bottom-0 left-0 right-0 bg-white border-t border-slate-100 h-20 px-8 flex items-center justify-around z-40 shadow-md">
-        <button 
-          type="button"
-          onClick={() => {}} 
-          className="flex flex-col items-center gap-1 relative h-full justify-center px-4 cursor-pointer text-[#288C4E]"
-        >
-          <svg className="w-6 h-6" fill="none" stroke="currentColor" strokeWidth="2.5" viewBox="0 0 24 24">
-            <path strokeLinecap="round" strokeLinejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
-          </svg>
-          <span className="text-[11px] font-bold">Minhas demandas</span>
-          <div className="absolute top-0 left-0 right-0 h-[3px] bg-[#288C4E] rounded-b-full"></div>
-        </button>
-        
-        <button 
-          type="button"
-          onClick={() => navigate('/AvisosPrefeitura')} 
-          className="flex flex-col items-center gap-1 relative h-full justify-center px-4 cursor-pointer transition-colors text-gray-400 hover:text-slate-700"
-        >
-          <svg className="w-6 h-6" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
-            <path strokeLinecap="round" strokeLinejoin="round" d="M15.536 8.464a5 5 0 010 7.072M17.914 18A9 9 0 105.106 5.106M21 12a9 9 0 01-9 9m9-9a9 9 0 00-9-9" />
-          </svg>
-          <span className="text-[11px] font-bold">Avisos</span>
-        </button>
-      </nav>
-
-      {/* Modal / Bottom Sheet de Avisos */}
-      {isNotificationsOpen && (
-        <div className="fixed inset-0 bg-black/40 backdrop-blur-xs flex items-end justify-center z-50">
-          <div 
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="notif-modal-titulo"
-            className="bg-white w-full max-w-[360px] rounded-t-3xl p-6 flex flex-col max-h-[85vh] shadow-xl overflow-y-auto overflow-x-hidden"
-          >
-            <div className="flex items-center justify-between mb-6 sticky top-0 bg-white pb-2 z-10">
-              <div className="flex flex-col">
-                <span className="text-[11px] text-gray-400 font-medium">Mural Geral</span>
-                <span id="notif-modal-titulo" className="text-[16px] font-black text-[#0B2341]">Avisos e Alertas</span>
-              </div>
-              <button 
-                type="button"
-                aria-label="Fechar avisos"
-                onClick={() => setIsNotificationsOpen(false)} 
-                className="w-8 h-8 rounded-full bg-gray-100 flex items-center justify-center text-gray-500 font-bold text-[14px] cursor-pointer hover:bg-gray-200 focus:outline-none focus:ring-2 focus:ring-[#288C4E]"
-              >
-                ✕
-              </button>
-            </div>
-
-            <div className="flex flex-col gap-5 pr-1">
-              {carregandoAvisos ? (
-                <div className="flex flex-col gap-2 items-center justify-center py-8">
-                  <svg className="w-6 h-6 text-[#288C4E] animate-spin" viewBox="0 0 24 24" fill="none">
-                    <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
-                    <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z"></path>
-                  </svg>
-                  <span className="text-[12px] text-gray-400">Carregando avisos...</span>
-                </div>
-              ) : avisosMural.length > 0 ? (
-                <div className="flex flex-col gap-3">
-                  {avisosMural.map((notif, idx) => (
-                    <div key={notif.id || idx} className="border-l-4 border-emerald-500 bg-slate-50 p-4 rounded-r-xl border border-slate-100 flex flex-col gap-1">
-                      <span className="text-[11px] font-bold text-emerald-700 uppercase tracking-wider">
-                        {notif.titulo}
-                      </span>
-                      <p className="text-[13px] text-slate-700 font-medium leading-relaxed">
-                        {notif.conteudo}
-                      </p>
-                      {notif.data_publicacao && (
-                        <span className="text-[10px] text-gray-400 mt-1">
-                          {formataData(notif.data_publicacao)}
-                        </span>
-                      )}
-                    </div>
-                  ))}
-                </div>
-              ) : (
-                <div className="flex flex-col gap-3">
-                  <div className="border-l-4 border-slate-300 bg-slate-50 p-4 rounded-r-xl border border-slate-100 flex flex-col gap-1">
-                    <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Mural da Cidade</span>
-                    <p className="text-[13px] text-slate-600 font-medium leading-relaxed">
-                      Nenhum comunicado urgente registrado pela prefeitura no momento.
-                    </p>
-                  </div>
-                </div>
-              )}
-
-              <button 
-                type="button"
-                onClick={() => setIsNotificationsOpen(false)} 
-                className="w-full bg-[#288C4E] text-white font-bold h-[50px] rounded-xl shadow-sm mt-4 active:bg-[#1f6d3d] transition-colors cursor-pointer"
-              >
-                Fechar avisos
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
 
       {/* Modal / Bottom Sheet de Detalhes Reais com Histórico */}
       {selectedDemanda && (

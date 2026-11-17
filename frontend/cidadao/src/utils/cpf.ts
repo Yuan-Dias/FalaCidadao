@@ -32,9 +32,3 @@ export const formataCpf = (cpf: string): string => {
     .replace(/^(\d{3})\.(\d{3})(\d)/, '$1.$2.$3')
     .replace(/^(\d{3})\.(\d{3})\.(\d{3})(\d)/, '$1.$2.$3-$4');
 };
-
-export const mascararCpf = (cpf: string): string => {
-  const limpo = cpf.replace(/\D/g, '');
-  if (limpo.length !== 11) return '***.***.***-**';
-  return `***.***.***-${limpo.slice(9, 11)}`;
-};

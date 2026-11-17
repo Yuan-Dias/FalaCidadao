@@ -1,5 +1,6 @@
 import { db } from '../config/firebase.js';
 import type { Demanda } from "../models/demandaModel.js";
+import logger from '../utils/logger.js';
 
 export const salvarDemanda = async (demanda: Demanda): Promise<string> => {
     const docRef = db.collection('demandas').doc();
@@ -7,8 +8,11 @@ export const salvarDemanda = async (demanda: Demanda): Promise<string> => {
     const batch = db.batch();
 
     // Mantém exatamente a lógica transacional/batch atômica verificada na Fase 0
+    // Na Fase 5 (LGPD), não persistimos o campo cpf em texto plano no Firestore
+    const { cpf, ...demandaParaSalvar } = demanda;
+
     batch.set(docRef, {
-        ...demanda,
+        ...demandaParaSalvar,
         data_atualizacao: demanda.data_atualizacao || demanda.data_criacao
     });
 
@@ -69,23 +73,45 @@ export const buscarPorProtocoloECpf = async (
 };
 
 export const listarPorCpfHash = async (cpfHash: string): Promise<Demanda[]> => {
-    const snapshot = await db.collection('demandas')
-        .where('cpf_hash', '==', cpfHash)
-        .orderBy('data_criacao', 'desc')
-        .limit(100)
-        .get();
+    try {
+        const snapshot = await db.collection('demandas')
+            .where('cpf_hash', '==', cpfHash)
+            .orderBy('data_criacao', 'desc')
+            .limit(100)
+            .get();
 
-    return snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Demanda));
+        return snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Demanda));
+    } catch (err: any) {
+        logger.warn('Aviso: consulta composta no Firestore falhou (possível ausência de índice). Usando ordenação resiliente em memória:', err?.message);
+        const fallback = await db.collection('demandas')
+            .where('cpf_hash', '==', cpfHash)
+            .limit(100)
+            .get();
+
+        const lista = fallback.docs.map(doc => ({ id: doc.id, ...doc.data() } as Demanda));
+        return lista.sort((a, b) => new Date(b.data_criacao).getTime() - new Date(a.data_criacao).getTime());
+    }
 };
 
 export const listarPorCpf = async (cpf: string): Promise<Demanda[]> => {
-    const snapshot = await db.collection('demandas')
-        .where('cpf', '==', cpf)
-        .orderBy('data_criacao', 'desc')
-        .limit(100)
-        .get();
+    try {
+        const snapshot = await db.collection('demandas')
+            .where('cpf', '==', cpf)
+            .orderBy('data_criacao', 'desc')
+            .limit(100)
+            .get();
 
-    return snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Demanda));
+        return snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Demanda));
+    } catch (err: any) {
+        logger.warn('Aviso: consulta composta no Firestore falhou (possível ausência de índice). Usando ordenação resiliente em memória:', err?.message);
+        const fallback = await db.collection('demandas')
+            .where('cpf', '==', cpf)
+            .limit(100)
+            .get();
+
+        const lista = fallback.docs.map(doc => ({ id: doc.id, ...doc.data() } as Demanda));
+        return lista.sort((a, b) => new Date(b.data_criacao).getTime() - new Date(a.data_criacao).getTime());
+    }
 };
 
 export const listarPorCpfHashPaginado = async (

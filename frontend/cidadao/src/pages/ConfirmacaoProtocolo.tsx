@@ -81,7 +81,8 @@ export default function ConfirmacaoProtocolo() {
           <button 
             type="button"
             onClick={handleCopiarProtocolo}
-            className={`flex items-center gap-2 px-5 py-2 rounded-xl text-[13px] font-bold shadow-xs transition-all cursor-pointer ${
+            aria-label="Copiar número de protocolo"
+            className={`flex items-center gap-2 px-5 py-2 rounded-xl text-[13px] font-bold shadow-xs transition-all cursor-pointer focus:outline-none focus:ring-2 focus:ring-[#288C4E] focus:ring-offset-2 ${
               copiado 
                 ? 'bg-[#288C4E] text-white border border-[#288C4E]' 
                 : 'bg-white border border-[#E2E8F0] text-[#0B2341] hover:bg-gray-50 active:bg-gray-100'
@@ -149,7 +150,7 @@ export default function ConfirmacaoProtocolo() {
           <button 
             type="button"
             onClick={() => navigate('/HomeDemandas')}
-            className="w-full bg-[#288C4E] text-white font-bold h-[54px] rounded-xl shadow-sm hover:bg-[#1f6d3d] active:bg-[#18532f] transition-colors cursor-pointer"
+            className="w-full bg-[#288C4E] text-white font-bold h-[54px] rounded-xl shadow-sm hover:bg-[#1f6d3d] active:bg-[#18532f] focus:outline-none focus:ring-2 focus:ring-[#288C4E] focus:ring-offset-2 transition-colors cursor-pointer"
           >
             Ver minhas demandas
           </button>
@@ -157,15 +158,15 @@ export default function ConfirmacaoProtocolo() {
           <button 
             type="button"
             onClick={() => navigate('/RegistrarDemanda')}
-            className="w-full bg-white border border-gray-200 text-[#0B2341] font-bold h-[54px] rounded-xl hover:bg-gray-50 active:bg-gray-100 transition-colors cursor-pointer"
+            className="w-full bg-white border border-gray-200 text-[#0B2341] font-bold h-[54px] rounded-xl hover:bg-gray-50 active:bg-gray-100 focus:outline-none focus:ring-2 focus:ring-[#288C4E] focus:ring-offset-2 transition-colors cursor-pointer"
           >
             Registrar nova demanda
           </button>
 
           <button 
             type="button"
-            onClick={() => navigate('/AcessarDemanda')}
-            className="w-full text-gray-400 font-bold h-[44px] rounded-xl hover:text-gray-600 active:bg-gray-50 transition-colors cursor-pointer mt-1 text-[14px]"
+            onClick={() => navigate('/')}
+            className="w-full text-gray-400 font-bold h-[44px] rounded-xl hover:text-gray-600 active:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-[#288C4E] transition-colors cursor-pointer mt-1 text-[14px]"
           >
             Voltar ao início
           </button>

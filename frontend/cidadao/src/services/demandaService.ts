@@ -29,6 +29,41 @@ export interface DemandaCriadaResponse {
   };
 }
 
+export interface DemandaResumo {
+  id: string;
+  protocolo: string;
+  descricao_resumida: string;
+  status: string;
+  status_label: string;
+  data_criacao: string;
+  data_atualizacao: string;
+}
+
+export interface HistoricoItem {
+  id: string;
+  data: string;
+  titulo: string;
+  descricao: string;
+  autor_tipo: 'cidadao' | 'atendente' | 'sistema';
+  autor_nome?: string;
+}
+
+export interface DemandaDetalhe {
+  id: string;
+  protocolo: string;
+  descricao: string;
+  endereco: string;
+  fotoUrl: string | null;
+  latitude: number | null;
+  longitude: number | null;
+  setor: string | null;
+  status: string;
+  status_label: string;
+  data_criacao: string;
+  data_atualizacao: string;
+  historico: HistoricoItem[];
+}
+
 export const demandaService = {
   async criar(payload: CriarDemandaPayload): Promise<DemandaCriadaResponse> {
     const cpfLimpo = payload.cpf.replace(/\D/g, '');
@@ -43,6 +78,11 @@ export const demandaService = {
 
     if (!payload.endereco || payload.endereco.trim() === '') {
       throw new Error('O endereço da demanda é obrigatório.');
+    }
+
+    // Salva o CPF no storage local para consultas posteriores
+    if (typeof localStorage !== 'undefined') {
+      localStorage.setItem('fc_cidadao_cpf', cpfLimpo);
     }
 
     // Gera chave única de idempotência no formato UUIDv4
@@ -65,4 +105,96 @@ export const demandaService = {
 
     return response.data;
   },
+
+  /**
+   * Consulta Nível 1: lista resumida de demandas vinculadas ao CPF.
+   */
+  async consultarPorCpf(cpf: string): Promise<DemandaResumo[]> {
+    const cpfLimpo = cpf.replace(/\D/g, '');
+
+    if (!cpfValido(cpfLimpo)) {
+      throw new Error('CPF inválido para consulta.');
+    }
+
+    if (typeof localStorage !== 'undefined') {
+      localStorage.setItem('fc_cidadao_cpf', cpfLimpo);
+    }
+
+    const response = await api.post<{ sucesso: boolean; quantidade: number; dados: DemandaResumo[] }>(
+      '/cidadao/demandas/consulta',
+      { cpf: cpfLimpo }
+    );
+
+    return response.data.dados || [];
+  },
+
+  /**
+   * Consulta Nível 2: detalhe completo da manifestação e histórico.
+   */
+  async obterDetalhes(
+    protocolo: string,
+    cpf: string,
+    captchaToken?: string
+  ): Promise<DemandaDetalhe> {
+    const cpfLimpo = cpf.replace(/\D/g, '');
+
+    if (!cpfValido(cpfLimpo)) {
+      throw new Error('CPF inválido.');
+    }
+
+    if (!protocolo || protocolo.trim() === '') {
+      throw new Error('Protocolo é obrigatório.');
+    }
+
+    const payload: { protocolo: string; cpf: string; captcha_token?: string } = {
+      protocolo: protocolo.trim(),
+      cpf: cpfLimpo,
+    };
+
+    if (captchaToken) {
+      payload.captcha_token = captchaToken;
+    }
+
+    const response = await api.post<{ sucesso: boolean; dados: DemandaDetalhe }>(
+      '/cidadao/demandas/detalhe',
+      payload
+    );
+
+    return response.data.dados;
+  },
+
+  /**
+   * Registra ou recupera cidadão pelo CPF.
+   */
+  async registrarCidadao(cpf: string, nome?: string): Promise<{ uuid: string; jaCadastrado: boolean }> {
+    const cpfLimpo = cpf.replace(/\D/g, '');
+
+    if (!cpfValido(cpfLimpo)) {
+      throw new Error('CPF inválido.');
+    }
+
+    if (typeof localStorage !== 'undefined') {
+      localStorage.setItem('fc_cidadao_cpf', cpfLimpo);
+    }
+
+    const response = await api.post<{ sucesso: boolean; mensagem: string; uuid: string; jaCadastrado: boolean }>(
+      '/cidadaos/registrar',
+      { cpf: cpfLimpo, nome: nome?.trim() }
+    );
+
+    return {
+      uuid: response.data.uuid,
+      jaCadastrado: response.data.jaCadastrado,
+    };
+  },
+
+  getCpfArmazenado(): string | null {
+    if (typeof localStorage === 'undefined') return null;
+    return localStorage.getItem('fc_cidadao_cpf');
+  },
+
+  limparCpfArmazenado(): void {
+    if (typeof localStorage === 'undefined') return;
+    localStorage.removeItem('fc_cidadao_cpf');
+  }
 };

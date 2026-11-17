@@ -3,8 +3,9 @@ import type { DemandaStatus } from '@falacidadao/shared';
 export interface Demanda {
     id?: string;
     protocolo: string;
-    cpf: string;
+    cpf?: string; // Opcional: mantido apenas em memória durante criação; persistido cifrado
     cpf_hash: string;
+    cpf_cifrado?: string;
     descricao: string;
     endereco: string;
     fotoUrl: string | null;

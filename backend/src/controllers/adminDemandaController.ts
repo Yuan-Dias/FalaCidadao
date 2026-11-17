@@ -29,7 +29,7 @@ export const listarDemandas = async (req: Request, res: Response, next: NextFunc
 
         const filtros: any = {};
 
-        if (user.tipo === 'secretaria' && user.setor) {
+        if (user.tipo !== 'gestor') {
             filtros.setor = user.setor;
         } else if (typeof setorQuery === 'string' && setorQuery !== 'Todos' && setorQuery.trim() !== '') {
             filtros.setor = setorQuery.trim();

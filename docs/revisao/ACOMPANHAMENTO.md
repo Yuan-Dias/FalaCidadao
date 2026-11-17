@@ -127,6 +127,8 @@ Não repetir senhas, tokens ou credenciais neste relatório. Documentar os resul
 | GB-011 | 16/11/2026 | Passo 3: troca de senha do gestor (sucesso falso, 401 que deslogava, sessão invalidada após troca) | 78 testes backend e 25 frontend; API real via subagente (11/11); navegador: senha errada, confirmação divergente e rede simulada. Troca real bloqueada pela política de permissões — pendente com o usuário |
 | GB-012 | 16/11/2026 | Correções do passo 3 aprovadas: erro de rede legível no apiFetch, sucesso mesmo sem sessão nova, versão da sessão contra renovação desatualizada | 78 backend / 28 frontend; teste de mutação confirmou que os testes de corrida falham sem a correção; navegador: rede simulada e senha errada |
 | GB-013 | 16/11/2026 | Merge da main (trabalho do Yuan) na branch de revisão; conflito único em ConfirmacaoProtocolo.tsx resolvido com a versão da main | 95 backend / 28 prefeitura / 8 cidadão e 3 builds; navegador após merge: login, Home, Perfil (senha errada, rede fora), Sair, Voltar e URL direta; CPF inválido no cidadão. Troca real de senha executada pelo usuário com sucesso (login posterior com a nova senha) |
+| GB-014 | 17/11/2026 | P4: acesso administrativo fail-closed (tipo vazio/desconhecido e secretaria sem setor recusados), regra única podeAcessarSetor, filtros por setor para todo não-gestor, nome no perfil | 104 backend / 28 prefeitura; mutação confirmou os testes; navegador como gestor: 5 telas, perfil com nome, detalhe e histórico 200. Encontrado: lista filtrada por setor dá 500 por índice Firestore ausente (P8) e expõe a mensagem interna (P5) |
+| GB-015 | 17/11/2026 | P8: índices compostos do Firestore declarados e publicados (firebase.json/.firebaserc criados) | Deploy pelo usuário logado; 7 índices READY; 8 consultas admin (lista e dashboard com setor/status/período) passaram de 500 para 200. Tela de Demandas sem 500, porém ainda mockada (P11) |
 
 ## Registro da parte 2 — login
 
@@ -323,6 +325,30 @@ A `main` recebeu 8 commits do Yuan (PRs #1, #2 e #5: cidadão integrado, rate li
 Observações: `backend/package-lock.json` da main não registra `@falacidadao/shared` (o `npm install` acrescenta 9 linhas; não incluído no merge). Variáveis novas `CPF_PEPPER`, `CPF_CIPHER_KEY`, `CAPTCHA_SECRET_KEY`: opcionais em desenvolvimento, obrigatórias em produção. `seed.ts` não reflete mais a senha atual da conta de desenvolvimento (alterada pelo usuário no teste real do passo 3).
 
 Testes: automatizados 95/28/8 e builds. Navegador: login com a senha nova → Home (perfil/dashboard 200); Perfil com senha atual errada → 400 e mensagem, permanece logado; rede simulada fora → mensagem em português; Sair do Sistema → `/login` sem sessão; Voltar → redirecionado a `/login`; URL direta `/relatorios-gestor` → `/login`; cidadão com CPF inválido → mensagem e nenhuma chamada à API. Registro com CPF válido não executado para não gravar demanda real.
+
+## Registro GB-014 — P4: acesso administrativo fail-closed
+
+Plano de integração P4–P17 mantido localmente (não versionado). Decisões do usuário: D7 (a) e D13 manter o sino.
+
+Problema: `authMiddleware` assumia `tipo ?? 'secretaria'` e `setor ?? null`; os filtros usavam `user.tipo === 'secretaria' && user.setor`, então secretaria sem setor (ou cadastro sem tipo) via todos os setores; as checagens de detalhe/histórico liberavam quando faltava qualquer valor.
+
+Alterações: `authMiddleware.montarUsuarioAdmin` (função pura) — tipo só `gestor`/`secretaria`, secretaria exige setor não vazio, nome/setor aparados; caso contrário 403 `E_ACESSO_NEGADO` "Cadastro administrativo incompleto". `adminDemandaService.podeAcessarSetor` — gestor tudo; secretaria só o próprio setor; demanda sem setor só gestor; usada em detalhe e histórico. Filtros da lista e do dashboard: `user.tipo !== 'gestor'`. `obterPerfil` devolve `nome`. Swagger do perfil com 401/403. Testes: `backend/test/middleware/acessoAdmin.test.ts` (9).
+
+Verificação: backend 104/104, prefeitura 28/28. Mutação: reintroduzir `tipo || 'secretaria'` ou liberar demanda sem setor faz os testes falharem; código restaurado. Os testes do backend devem rodar a partir de `backend/` (carregam `.env`). Navegador (gestor real): perfil com `nome`; sem token 401; lista, dashboard, detalhe e histórico 200; as 5 telas abrem. Secretaria não testada por falta de conta: coberta pelos testes.
+
+Efeito em produção: cadastros em `usuarios` sem `tipo` válido ou secretarias sem `setor` perdem acesso — conferir a coleção antes de publicar.
+
+Encontrado no teste: `GET /api/admin/demandas?setor=Saúde` (setor fixo na tela de Demandas) responde 500 `FAILED_PRECONDITION: The query requires an index` — índice composto ausente (P8). Afeta toda listagem de secretaria (sempre filtrada por setor). A resposta 500 expõe a mensagem do Firestore e o link do console (P5).
+
+## Registro GB-015 — P8: índices do Firestore
+
+Problema: consultas admin que combinam igualdade (`setor`, `status`) com ordenação/intervalo em `data_criacao` respondiam 500 `FAILED_PRECONDITION` (índice composto ausente). Afetava toda listagem de secretaria e a tela de Demandas (`setor=Saúde` fixo).
+
+Alterações: `backend/firestore.indexes.json` com 6 índices novos em `demandas` — `setor↑ data↓`, `status↑ data↓`, `setor↑ status↑ data↓` (lista mais recentes primeiro) e `setor↑ data↑`, `status↑ data↑`, `setor↑ status↑ data↑` (dashboard com período); mantido `cpf↑ data↓`. Criados `backend/firebase.json` (aponta o arquivo de índices) e `backend/.firebaserc` (projeto, conferido igual ao `.env`), necessários para `npm run deploy:indexes`.
+
+Publicação: usuário fez `firebase login`; `npm --prefix backend run deploy:indexes` concluído. `firebase firestore:indexes` mostrou os 7 índices `CREATING` e, cerca de 10 minutos depois, `READY`. Achado: o índice do cidadão `cpf↑ data↓` também só foi criado neste deploy (a ADR 003 indicava execução) — avisar o Yuan.
+
+Testes: antes de ficarem prontos, 500 (link do erro decodificado confirmou os mesmos campos declarados). Depois: lista por setor, status, setor+status, setor+período, status+período e dashboard com período e setor+período → 200; `setor=Saúde` → 200 com 0 itens. Navegador: tela de Demandas sem 500 na aba Rede, mas continua exibindo demandas fictícias (envelope não lido, setor fixo e falha silenciosa) — P11.
 
 ## Próxima parte sugerida — ainda sem implementação
 

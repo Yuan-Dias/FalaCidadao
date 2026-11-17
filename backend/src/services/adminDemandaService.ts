@@ -7,6 +7,12 @@ import {
 import type { AdminDemanda } from '../models/adminDemandaModel.js';
 import { AppError } from '../utils/AppError.js';
 
+/** Gestor acessa tudo; secretaria só demandas do próprio setor (demanda sem setor: só gestor). */
+export const podeAcessarSetor = (
+    user: { tipo: string; setor: string | null },
+    setorDemanda: string | null | undefined
+): boolean => user.tipo === 'gestor' || (!!setorDemanda && setorDemanda === user.setor);
+
 export const obterTodasDemandas = async (
     filtros?: any,
     ultimoId?: string,
@@ -23,7 +29,7 @@ export const obterDemandaPorIdAdmin = async (
     if (!demanda) {
         throw new AppError('Demanda não encontrada.', 404);
     }
-    if (user.tipo === 'secretaria' && user.setor && demanda.setor && demanda.setor !== user.setor) {
+    if (!podeAcessarSetor(user, demanda.setor)) {
         throw new AppError('Acesso não autorizado para demandas de outro setor.', 403);
     }
     return demanda;
@@ -37,7 +43,7 @@ export const obterHistoricoAdmin = async (
     if (!demanda) {
         throw new AppError('Demanda não encontrada.', 404);
     }
-    if (user.tipo === 'secretaria' && user.setor && demanda.setor && demanda.setor !== user.setor) {
+    if (!podeAcessarSetor(user, demanda.setor)) {
         throw new AppError('Acesso não autorizado para demandas de outro setor.', 403);
     }
     return buscarHistoricoDemandaAdmin(id);

@@ -12,7 +12,7 @@ export const dashboard = async (req: Request, res: Response, next: NextFunction)
         const dataFim = req.query.dataFim;
 
         let query: FirebaseFirestore.Query = db.collection('demandas');
-        if (user.tipo === 'secretaria' && user.setor) {
+        if (user.tipo !== 'gestor') {
             query = query.where('setor', '==', user.setor);
         } else if (typeof setorQuery === 'string' && setorQuery !== 'Todos' && setorQuery.trim() !== '') {
             query = query.where('setor', '==', setorQuery.trim());
@@ -70,6 +70,7 @@ export const obterPerfil = async (req: Request, res: Response, next: NextFunctio
             dados: {
                 uid: user.uid,
                 email: user.email,
+                nome: user.nome,
                 setor: user.setor,
                 tipo: user.tipo
             }

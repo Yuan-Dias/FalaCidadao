@@ -73,7 +73,11 @@ router.get('/dashboard', dashboard);
  *       - bearerAuth: []
  *     responses:
  *       200:
- *         description: Dados do perfil (nome, email, setor, tipo)
+ *         description: Dados do perfil (uid, nome, email, setor, tipo)
+ *       401:
+ *         description: Token ausente ou inválido
+ *       403:
+ *         description: Usuário sem cadastro administrativo, tipo inválido ou secretaria sem setor
  */
 router.get('/perfil', obterPerfil);
 

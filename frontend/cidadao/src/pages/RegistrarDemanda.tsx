@@ -1,11 +1,14 @@
-import { useState } from 'react';
+import { useState, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { cpfValido } from '../utils/cpf.js';
 import { demandaService } from '../services/demandaService.js';
+import { uploadService } from '../services/uploadService.js';
 import { toastService } from '../services/toast.js';
 
 export default function RegistrarDemanda() {
   const navigate = useNavigate();
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
   const [cpf, setCpf] = useState('');
   const [descricao, setDescricao] = useState('');
   const [endereco, setEndereco] = useState('');
@@ -14,6 +17,12 @@ export default function RegistrarDemanda() {
   const [obtendoLocalizacao, setObtendoLocalizacao] = useState(false);
   const [enviando, setEnviando] = useState(false);
   const [erroCpf, setErroCpf] = useState<string | null>(null);
+
+  // Estados de upload de anexo
+  const [fotoUrl, setFotoUrl] = useState<string | null>(null);
+  const [fotoPreview, setFotoPreview] = useState<string | null>(null);
+  const [nomeArquivoFoto, setNomeArquivoFoto] = useState<string | null>(null);
+  const [enviandoFoto, setEnviandoFoto] = useState(false);
 
   const handleCpfChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     let value = e.target.value.replace(/\D/g, '');
@@ -70,8 +79,61 @@ export default function RegistrarDemanda() {
     }
   };
 
+  const handleSelecionarFoto = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = e.target.files;
+    if (!files || files.length === 0) return;
+
+    const file = files[0];
+    if (!file) return;
+
+    try {
+      uploadService.validarArquivo(file);
+    } catch (err: any) {
+      toastService.warning(err.message || 'Arquivo inválido.');
+      if (fileInputRef.current) fileInputRef.current.value = '';
+      return;
+    }
+
+    // Cria preview local imediato
+    const objectUrl = URL.createObjectURL(file);
+    setFotoPreview(objectUrl);
+    setNomeArquivoFoto(file.name);
+    setEnviandoFoto(true);
+
+    try {
+      const url = await uploadService.uploadFoto(file);
+      setFotoUrl(url);
+      toastService.success('Foto enviada com sucesso!');
+    } catch {
+      toastService.error('Falha ao enviar foto. Tente novamente ou envie sem anexo.');
+      setFotoUrl(null);
+      setFotoPreview(null);
+      setNomeArquivoFoto(null);
+      if (fileInputRef.current) fileInputRef.current.value = '';
+    } finally {
+      setEnviandoFoto(false);
+    }
+  };
+
+  const handleRemoverFoto = () => {
+    if (fotoPreview) {
+      URL.revokeObjectURL(fotoPreview);
+    }
+    setFotoUrl(null);
+    setFotoPreview(null);
+    setNomeArquivoFoto(null);
+    if (fileInputRef.current) {
+      fileInputRef.current.value = '';
+    }
+  };
+
   const handleEnviar = async (e: React.FormEvent) => {
     e.preventDefault();
+
+    if (enviandoFoto) {
+      toastService.warning('Aguarde o término do envio da foto para prosseguir.');
+      return;
+    }
 
     const cpfLimpo = cpf.replace(/\D/g, '');
     if (!cpfValido(cpfLimpo)) {
@@ -97,6 +159,7 @@ export default function RegistrarDemanda() {
         cpf: cpfLimpo,
         descricao: descricao.trim(),
         endereco: endereco.trim(),
+        fotoUrl: fotoUrl ?? null,
         latitude,
         longitude,
       });
@@ -108,8 +171,7 @@ export default function RegistrarDemanda() {
           demanda: res.dados,
         },
       });
-    } catch (error: any) {
-      // api.ts interceptor já dispara toast, aqui garantimos desbloqueio do botão
+    } catch {
       setEnviando(false);
     }
   };
@@ -188,21 +250,74 @@ export default function RegistrarDemanda() {
             <span className="absolute bottom-2 right-3 text-[11px] text-gray-400">{descricao.length}/500</span>
           </div>
 
+          {/* Campo de Foto Real com Upload */}
           <div className="flex flex-col gap-1.5">
             <label className="text-[13px] font-bold text-[#0B2341]">Foto <span className="text-gray-400 font-normal">(opcional)</span></label>
             <p className="text-gray-400 text-[12px] -mt-1">Envie fotos que ajudem a entender melhor o problema.</p>
-            <button 
-              type="button" 
-              className="w-full h-[85px] border-2 border-dashed border-gray-200 bg-white rounded-xl flex flex-col items-center justify-center gap-1.5 text-slate-700 hover:bg-slate-50 transition-colors cursor-pointer"
-              disabled={enviando}
-            >
-              <svg className="w-6 h-6 text-[#288C4E]" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" d="M6.827 6.175A2.31 2.31 0 015.186 7.23c-.38.054-.757.112-1.134.175C2.999 7.58 2.25 8.507 2.25 9.574V18a2.25 2.25 0 002.25 2.25h15A2.25 2.25 0 0021.75 18V9.574c0-1.067-.75-1.994-1.802-2.169a47.865 47.865 0 00-1.134-.175 2.31 2.31 0 01-1.64-1.055l-.822-1.316a2.192 2.192 0 00-1.736-1.039 48.774 48.774 0 00-5.232 0 2.192 2.192 0 00-1.736 1.039l-.821 1.316z" />
-                <path strokeLinecap="round" strokeLinejoin="round" d="M16.5 12.75a4.5 4.5 0 11-9 0 4.5 4.5 0 019 0zM18.75 10.5h.008v.008h-.008V10.5z" />
-              </svg>
-              <span className="text-[13px] font-bold">Adicionar foto</span>
-              <span className="text-[10px] text-gray-400">Formatos: JPG, PNG (máx. 10MB)</span>
-            </button>
+
+            <input 
+              type="file"
+              ref={fileInputRef}
+              accept="image/png, image/jpeg, image/webp"
+              onChange={handleSelecionarFoto}
+              className="hidden"
+            />
+
+            {fotoPreview ? (
+              <div className="w-full bg-slate-50 border border-slate-200 rounded-xl p-3 flex items-center justify-between gap-3">
+                <img 
+                  src={fotoPreview} 
+                  alt="Pré-visualização" 
+                  className="w-14 h-14 object-cover rounded-lg border border-slate-200 flex-shrink-0" 
+                />
+                <div className="flex flex-col flex-1 min-w-0">
+                  <span className="text-[13px] font-bold text-slate-800 truncate">
+                    {nomeArquivoFoto || 'Foto anexada'}
+                  </span>
+                  {enviandoFoto ? (
+                    <span className="text-[11px] text-emerald-600 font-medium flex items-center gap-1.5 mt-0.5">
+                      <svg className="w-3.5 h-3.5 animate-spin" viewBox="0 0 24 24" fill="none">
+                        <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
+                        <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z"></path>
+                      </svg>
+                      Enviando foto...
+                    </span>
+                  ) : (
+                    <span className="text-[11px] text-emerald-600 font-medium flex items-center gap-1 mt-0.5">
+                      <svg className="w-3.5 h-3.5 text-emerald-600" fill="none" stroke="currentColor" strokeWidth="2.5" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" d="M4.5 12.75l6 6 9-13.5" />
+                      </svg>
+                      Anexada com sucesso
+                    </span>
+                  )}
+                </div>
+                <button
+                  type="button"
+                  onClick={handleRemoverFoto}
+                  disabled={enviando || enviandoFoto}
+                  className="p-2 text-gray-400 hover:text-red-500 rounded-lg cursor-pointer transition-colors"
+                  title="Remover foto"
+                >
+                  <svg className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M14.74 9l-.346 9m-4.788 0L9.26 9m9.968-3.21c.342.052.682.107 1.022.166m-1.022-.165L18.16 19.673a2.25 2.25 0 01-2.244 2.077H8.084a2.25 2.25 0 01-2.244-2.077L4.772 5.79m14.456 0a48.108 48.108 0 00-3.478-.397m-12 .562c.34-.059.68-.114 1.022-.165m0 0a48.11 48.11 0 013.478-.397m7.5 0v-.916c0-1.18-.91-2.164-2.09-2.201a51.964 51.964 0 00-3.32 0c-1.18.037-2.09 1.022-2.09 2.201v.916m7.5 0a48.667 48.667 0 00-7.5 0" />
+                  </svg>
+                </button>
+              </div>
+            ) : (
+              <button 
+                type="button" 
+                onClick={() => fileInputRef.current?.click()}
+                disabled={enviando}
+                className="w-full h-[85px] border-2 border-dashed border-gray-200 bg-white rounded-xl flex flex-col items-center justify-center gap-1.5 text-slate-700 hover:bg-slate-50 active:bg-slate-100 transition-colors cursor-pointer"
+              >
+                <svg className="w-6 h-6 text-[#288C4E]" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M6.827 6.175A2.31 2.31 0 015.186 7.23c-.38.054-.757.112-1.134.175C2.999 7.58 2.25 8.507 2.25 9.574V18a2.25 2.25 0 002.25 2.25h15A2.25 2.25 0 0021.75 18V9.574c0-1.067-.75-1.994-1.802-2.169a47.865 47.865 0 00-1.134-.175 2.31 2.31 0 01-1.64-1.055l-.822-1.316a2.192 2.192 0 00-1.736-1.039 48.774 48.774 0 00-5.232 0 2.192 2.192 0 00-1.736 1.039l-.821 1.316z" />
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M16.5 12.75a4.5 4.5 0 11-9 0 4.5 4.5 0 019 0zM18.75 10.5h.008v.008h-.008V10.5z" />
+                </svg>
+                <span className="text-[13px] font-bold">Adicionar foto</span>
+                <span className="text-[10px] text-gray-400">Formatos: JPG, PNG, WEBP (máx. 10MB)</span>
+              </button>
+            )}
           </div>
 
           <div className="flex flex-col gap-1.5">
@@ -260,7 +375,7 @@ export default function RegistrarDemanda() {
 
           <button 
             type="submit" 
-            disabled={enviando}
+            disabled={enviando || enviandoFoto}
             className="w-full bg-[#288C4E] text-white font-bold h-[50px] rounded-xl shadow-sm mt-4 hover:bg-[#1f6d3d] active:bg-[#18532f] transition-all cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed flex items-center justify-center gap-2"
           >
             {enviando ? (

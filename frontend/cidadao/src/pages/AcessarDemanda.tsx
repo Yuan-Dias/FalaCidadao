@@ -1,12 +1,15 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { cpfValido } from '../utils/cpf.js';
+import { cpfValido, formataCpf } from '../utils/cpf.js';
 import { demandaService } from '../services/demandaService.js';
 import { toastService } from '../services/toast.js';
 
 export default function AcessarDemanda() {
   const navigate = useNavigate();
-  const [cpf, setCpf] = useState(() => demandaService.getCpfArmazenado() || '');
+  const [cpf, setCpf] = useState(() => {
+    const salvo = demandaService.getCpfArmazenado();
+    return salvo ? formataCpf(salvo) : '';
+  });
   const [carregando, setCarregando] = useState(false);
   const [erroCpf, setErroCpf] = useState<string | null>(null);
 
@@ -68,10 +71,10 @@ export default function AcessarDemanda() {
               <path strokeLinecap="round" strokeLinejoin="round" d="M10.5 19.5L3 12m0 0l7.5-7.5M3 12h18" />
             </svg>
           </button>
-          <h2 className="text-[17px] font-bold text-[#0B2341] pr-6">
+          <h2 className="text-[17px] font-bold text-[#0B2341]">
             Acessar minhas demandas
           </h2>
-          <div></div>
+          <div className="w-6"></div>
         </div>
 
         <div className="flex flex-col items-center text-center mb-8">
@@ -95,6 +98,8 @@ export default function AcessarDemanda() {
               <input 
                 id="cpf-input"
                 type="text" 
+                inputMode="numeric"
+                autoComplete="off"
                 value={cpf}
                 onChange={handleCpfChange}
                 placeholder="000.000.000-00" 

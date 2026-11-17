@@ -1,6 +1,6 @@
 import { useState, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { cpfValido } from '../utils/cpf.js';
+import { cpfValido, formataCpf } from '../utils/cpf.js';
 import { demandaService } from '../services/demandaService.js';
 import { uploadService } from '../services/uploadService.js';
 import { toastService } from '../services/toast.js';
@@ -9,7 +9,10 @@ export default function RegistrarDemanda() {
   const navigate = useNavigate();
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  const [cpf, setCpf] = useState('');
+  const [cpf, setCpf] = useState(() => {
+    const salvo = demandaService.getCpfArmazenado();
+    return salvo ? formataCpf(salvo) : '';
+  });
   const [descricao, setDescricao] = useState('');
   const [endereco, setEndereco] = useState('');
   const [latitude, setLatitude] = useState<number | null>(null);
@@ -266,6 +269,8 @@ export default function RegistrarDemanda() {
             <input 
               id="cpf-field"
               type="text" 
+              inputMode="numeric"
+              autoComplete="off"
               value={cpf}
               onChange={handleCpfChange}
               placeholder="000.000.000-00" 
@@ -298,7 +303,7 @@ export default function RegistrarDemanda() {
               onChange={(e) => setDescricao(e.target.value)}
               placeholder="Descreva aqui o problema ou solicitação de forma detalhada..." 
               aria-required="true"
-              className="w-full h-[120px] border border-gray-200 rounded-xl p-4 text-[15px] focus:outline-none focus:ring-2 focus:ring-[#288C4E] focus:ring-offset-1 focus:border-[#288C4E] resize-none" 
+              className="w-full h-[120px] border border-gray-200 rounded-xl p-4 pb-7 text-[15px] focus:outline-none focus:ring-2 focus:ring-[#288C4E] focus:ring-offset-1 focus:border-[#288C4E] resize-none" 
               maxLength={500} 
               disabled={enviando}
               required 

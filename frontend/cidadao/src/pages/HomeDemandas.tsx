@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { demandaService, type DemandaResumo, type DemandaDetalhe } from '../services/demandaService.js';
 import { formataProtocolo, formataData } from '../utils/format.js';
@@ -40,6 +40,7 @@ const getStatusStyle = (status: string, label: string) => {
 export default function HomeDemandas() {
   const navigate = useNavigate();
   const location = useLocation();
+  const filterDropdownRef = useRef<HTMLDivElement>(null);
 
   const [cpf] = useState<string | null>(() => {
     return (location.state as any)?.cpf || demandaService.getCpfArmazenado();
@@ -62,8 +63,22 @@ export default function HomeDemandas() {
         if (isFilterDropdownOpen) setIsFilterDropdownOpen(false);
       }
     };
+
+    const handleClickOutside = (e: MouseEvent) => {
+      if (
+        filterDropdownRef.current &&
+        !filterDropdownRef.current.contains(e.target as Node)
+      ) {
+        setIsFilterDropdownOpen(false);
+      }
+    };
+
     window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
+    document.addEventListener('pointerdown', handleClickOutside);
+    return () => {
+      window.removeEventListener('keydown', handleKeyDown);
+      document.removeEventListener('pointerdown', handleClickOutside);
+    };
   }, [selectedDemanda, isFilterDropdownOpen]);
 
   const carregarDemandas = useCallback(async (cpfParaConsultar: string) => {
@@ -128,8 +143,9 @@ export default function HomeDemandas() {
             <button 
               type="button"
               onClick={() => navigate('/AcessarDemanda')} 
-              className="text-[#0B2341] p-1 cursor-pointer active:opacity-60 transition-opacity"
+              className="text-[#0B2341] p-1 cursor-pointer active:opacity-60 transition-opacity rounded-lg hover:bg-slate-100 focus:outline-none focus:ring-2 focus:ring-[#288C4E]"
               title="Trocar CPF / Sair"
+              aria-label="Trocar CPF ou voltar"
             >
               <svg className="w-6 h-6" fill="none" stroke="currentColor" strokeWidth="2.5" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" d="M15.75 19.5L8.25 12l7.5-7.5" />
@@ -139,6 +155,7 @@ export default function HomeDemandas() {
               Minhas demandas
             </h2>
           </div>
+          <div className="w-6"></div>
         </div>
 
         <div className="w-full flex flex-col transition-all duration-200">
@@ -192,11 +209,13 @@ export default function HomeDemandas() {
               Histórico {statusFiltro !== 'Todos' && <span className="text-[12px] font-normal text-emerald-600 bg-emerald-50 border border-emerald-100 px-2 py-0.5 rounded-md ml-1">{statusFiltro}</span>}
             </span>
             
-            <div className="relative">
+            <div className="relative" ref={filterDropdownRef}>
               <button 
                 type="button"
                 onClick={() => setIsFilterDropdownOpen(!isFilterDropdownOpen)}
-                className="flex items-center gap-1.5 text-[#288C4E] font-bold text-[12px] bg-white border border-slate-200 px-3 py-1.5 rounded-full cursor-pointer active:bg-slate-50 transition-colors"
+                className="flex items-center gap-1.5 text-[#288C4E] font-bold text-[12px] bg-white border border-slate-200 px-3 py-1.5 rounded-full cursor-pointer active:bg-slate-50 transition-colors focus:outline-none focus:ring-2 focus:ring-[#288C4E]"
+                aria-haspopup="true"
+                aria-expanded={isFilterDropdownOpen}
               >
                 <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" strokeWidth="2.5" viewBox="0 0 24 24">
                   <path strokeLinecap="round" strokeLinejoin="round" d="M12 3c2.755 0 5.455.232 8.083.678.533.09.917.556.917 1.096v1.044a2.25 2.25 0 01-.659 1.591l-5.432 5.432a2.25 2.25 0 00-.659 1.591v2.927a2.25 2.25 0 01-1.244 2.013L9.75 21v-6.568a2.25 2.25 0 00-.659-1.591L3.659 7.409A2.25 2.25 0 013 5.818V4.774c0-.54.384-1.006.917-1.096A48.32 48.32 0 0112 3z" />
@@ -356,12 +375,17 @@ export default function HomeDemandas() {
 
       {/* Modal / Bottom Sheet de Detalhes Reais com Histórico */}
       {selectedDemanda && (
-        <div className="fixed inset-0 bg-black/40 backdrop-blur-xs flex items-end justify-center z-50">
+        <div 
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setSelectedDemanda(null);
+          }}
+          className="fixed inset-0 bg-black/40 backdrop-blur-xs flex items-end justify-center z-50 p-0 sm:p-4"
+        >
           <div 
             role="dialog"
             aria-modal="true"
             aria-labelledby="detalhe-modal-titulo"
-            className="bg-white w-full max-w-[360px] rounded-t-3xl p-6 flex flex-col max-h-[85vh] shadow-xl overflow-y-auto overflow-x-hidden"
+            className="bg-white w-full max-w-[360px] rounded-t-3xl sm:rounded-2xl p-6 flex flex-col max-h-[85vh] shadow-xl overflow-y-auto overflow-x-hidden"
           >
             <div className="flex items-center justify-between mb-6 sticky top-0 bg-white pb-2 z-10">
               <div className="flex flex-col">

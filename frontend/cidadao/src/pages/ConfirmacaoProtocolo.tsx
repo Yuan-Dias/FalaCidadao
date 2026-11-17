@@ -165,7 +165,7 @@ export default function ConfirmacaoProtocolo() {
 
           <button 
             type="button"
-            onClick={() => navigate('/AcessarDemanda')}
+            onClick={() => navigate('/')}
             className="w-full text-gray-400 font-bold h-[44px] rounded-xl hover:text-gray-600 active:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-[#288C4E] transition-colors cursor-pointer mt-1 text-[14px]"
           >
             Voltar ao início

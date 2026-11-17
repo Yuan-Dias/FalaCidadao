@@ -40,8 +40,9 @@ export default function PrimeiroAcesso() {
 
           <div className="w-full px-1 flex flex-col gap-3">
             <button 
+              type="button"
               onClick={() => navigate('/RegistrarDemanda')}
-              className="w-full bg-[#288C4E] hover:bg-[#1f6d3d] active:bg-[#18532f] text-white font-semibold h-[60px] px-5 rounded-2xl flex items-center justify-between shadow-sm focus:outline-none focus:ring-2 focus:ring-[#288C4E] focus:ring-offset-2 transition-colors cursor-pointer"
+              className="w-full bg-[#288C4E] hover:bg-[#1f6d3d] active:bg-[#18532f] active:scale-[0.99] text-white font-semibold h-[60px] px-5 rounded-2xl flex items-center justify-between shadow-sm focus:outline-none focus:ring-2 focus:ring-[#288C4E] focus:ring-offset-2 transition-all cursor-pointer"
             >
               <div className="flex items-center gap-3">
                 <svg className="w-5 h-5 flex-shrink-0" fill="none" stroke="currentColor" strokeWidth="2.5" viewBox="0 0 24 24">
@@ -55,8 +56,9 @@ export default function PrimeiroAcesso() {
             </button>
 
             <button 
+              type="button"
               onClick={() => navigate('/AcessarDemanda')}
-              className="w-full bg-white border border-slate-200 text-[#0B2341] hover:bg-slate-50 active:bg-slate-100 font-semibold h-[52px] px-5 rounded-2xl flex items-center justify-between shadow-3xs focus:outline-none focus:ring-2 focus:ring-[#288C4E] focus:ring-offset-2 transition-colors cursor-pointer text-[14px]"
+              className="w-full bg-white border border-slate-200 text-[#0B2341] hover:bg-slate-50 active:bg-slate-100 active:scale-[0.99] font-semibold h-[52px] px-5 rounded-2xl flex items-center justify-between shadow-3xs focus:outline-none focus:ring-2 focus:ring-[#288C4E] focus:ring-offset-2 transition-all cursor-pointer text-[14px]"
             >
               <div className="flex items-center gap-2.5">
                 <svg className="w-5 h-5 text-[#288C4E]" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">

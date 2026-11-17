@@ -185,12 +185,17 @@ export default function AvisosPrefeitura() {
 
       {/* Modal / Bottom Sheet de Detalhe do Aviso */}
       {selectedPostagem && (
-        <div className="fixed inset-0 bg-black/40 backdrop-blur-xs flex items-end justify-center z-50">
+        <div 
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setSelectedPostagem(null);
+          }}
+          className="fixed inset-0 bg-black/40 backdrop-blur-xs flex items-end justify-center z-50 p-0 sm:p-4"
+        >
           <div 
             role="dialog"
             aria-modal="true"
             aria-labelledby="aviso-modal-titulo"
-            className="bg-white w-full max-w-[360px] rounded-t-3xl p-6 flex flex-col max-h-[85vh] shadow-xl overflow-y-auto overflow-x-hidden"
+            className="bg-white w-full max-w-[360px] rounded-t-3xl sm:rounded-2xl p-6 flex flex-col max-h-[85vh] shadow-xl overflow-y-auto overflow-x-hidden"
           >
             <div className="flex items-center justify-between mb-4 sticky top-0 bg-white pb-2 z-10 border-b border-slate-100">
               <span id="aviso-modal-titulo" className="text-[16px] font-extrabold text-[#0B2341] pr-2">

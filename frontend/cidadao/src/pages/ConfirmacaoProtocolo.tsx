@@ -28,10 +28,9 @@ export default function ConfirmacaoProtocolo() {
 
   const handleCopiarProtocolo = async () => {
     try {
-      if (navigator.clipboard && navigator.clipboard.writeText) {
+      if (navigator.clipboard?.writeText) {
         await navigator.clipboard.writeText(protocolo);
       } else {
-        // Fallback básico para browsers sem clipboard API moderna
         const textArea = document.createElement('textarea');
         textArea.value = protocolo;
         document.body.appendChild(textArea);
@@ -41,136 +40,185 @@ export default function ConfirmacaoProtocolo() {
       }
 
       setCopiado(true);
-      toastService.success('Número de protocolo copiado para a área de transferência!');
+      toastService.success('Protocolo copiado para a área de transferência!');
       setTimeout(() => setCopiado(false), 2500);
     } catch {
       toastService.warning('Não foi possível copiar automaticamente.');
     }
   };
 
+  const handleCompartilhar = async () => {
+    const texto = `Minha demanda no Fala Cidadão: Protocolo ${formataProtocolo(protocolo)} - ${descricao.slice(0, 60)}...`;
+    if (typeof navigator !== 'undefined' && navigator.share) {
+      try {
+        await navigator.share({
+          title: 'Fala Cidadão - Protocolo',
+          text: texto,
+          url: window.location.origin,
+        });
+        toastService.success('Compartilhado com sucesso!');
+        return;
+      } catch {
+        // Fallback para cópia
+      }
+    }
+    handleCopiarProtocolo();
+  };
+
   return (
-    <div className="min-h-screen bg-white flex flex-col items-center font-sans antialiased text-slate-800 pb-12">
+    <div className="min-h-screen bg-gradient-to-b from-white via-[#F8FAFC] to-[#F1F5F9] flex flex-col items-center font-sans antialiased text-slate-800 pb-16">
       
-      <div className="w-full max-w-[360px] flex flex-col flex-1 mx-auto px-6">
+      <div className="w-full max-w-[390px] flex flex-col flex-1 mx-auto px-5 animate-fade-in">
         
-        <div className="w-full flex items-center justify-center mb-10 py-4">
-          <h2 className="text-[18px] font-bold text-[#0B2341]">Protocolo gerado</h2>
-        </div>
-
-        <div className="flex flex-col items-center text-center mb-8">
-          <div className="w-20 h-20 bg-[#F4F9F5] rounded-full flex items-center justify-center mb-5 border-4 border-white shadow-sm">
-            <svg className="w-10 h-10 text-[#288C4E]" fill="none" stroke="currentColor" strokeWidth="3" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" d="M4.5 12.75l6 6 9-13.5" />
-            </svg>
-          </div>
-          <h1 className="text-[22px] font-extrabold text-[#0B2341] leading-tight mb-2">
-            Demanda registrada com sucesso!
-          </h1>
-          <p className="text-gray-500 text-[14px] leading-relaxed max-w-[280px]">
-            Sua solicitação foi recebida e será analisada pela equipe responsável.
-          </p>
-        </div>
-
-        <div className="w-full bg-[#F4F9F5] rounded-3xl p-6 flex flex-col items-center mb-10 border border-[#E8F3EB]">
-          <span className="text-[13px] text-gray-500 font-medium mb-3">Seu número de protocolo é:</span>
-          <div className="text-[28px] font-black text-[#288C4E] tracking-tight leading-none mb-2 select-all">
-            {formataProtocolo(protocolo)}
-          </div>
-          <span className="text-[13px] text-gray-400 mb-5">{formataData(dataCriacao)}</span>
-          
-          <button 
-            type="button"
-            onClick={handleCopiarProtocolo}
-            aria-label="Copiar número de protocolo"
-            className={`flex items-center gap-2 px-5 py-2 rounded-xl text-[13px] font-bold shadow-xs transition-all cursor-pointer focus:outline-none focus:ring-2 focus:ring-[#288C4E] focus:ring-offset-2 ${
-              copiado 
-                ? 'bg-[#288C4E] text-white border border-[#288C4E]' 
-                : 'bg-white border border-[#E2E8F0] text-[#0B2341] hover:bg-gray-50 active:bg-gray-100'
-            }`}
-          >
-            {copiado ? (
-              <>
-                <svg className="w-4 h-4 text-white" fill="none" stroke="currentColor" strokeWidth="2.5" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" d="M4.5 12.75l6 6 9-13.5" />
-                </svg>
-                <span>Protocolo copiado!</span>
-              </>
-            ) : (
-              <>
-                <svg className="w-4 h-4 text-gray-400" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" d="M15.75 17.25v3.375c0 .621-.504 1.125-1.125 1.125h-9.75a1.125 1.125 0 01-1.125-1.125V7.875c0-.621.504-1.125 1.125-1.125H6.75a9.06 9.06 0 011.5.124m7.5 10.376h3.375c.621 0 1.125-.504 1.125-1.125V11.25c0-4.46-3.243-8.161-7.5-8.876a9.06 9.06 0 00-1.5-.124H9.375c-.621 0-1.125.504-1.125 1.125v3.5m7.5 10.375H9.375a1.125 1.125 0 01-1.125-1.125v-9.25m12 6.625v-1.875a3.375 3.375 0 00-3.375-3.375h-1.5a1.125 1.125 0 01-1.125-1.125v-1.5a3.375 3.375 0 00-3.375-3.375H9.75" />
-                </svg>
-                <span>Copiar protocolo</span>
-              </>
-            )}
-          </button>
-        </div>
-
-        <div className="w-full flex flex-col gap-6 mb-8">
-          <h3 className="text-[16px] font-bold text-[#0B2341] -mb-2">Resumo da solicitação</h3>
-          
-          <div className="flex gap-4">
-            <div className="p-2.5 bg-gray-50 rounded-xl text-[#288C4E] flex-shrink-0">
-              <svg className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" d="M16.862 4.487l1.687-1.688a1.875 1.875 0 112.652 2.652L10.582 16.07a4.5 4.5 0 01-1.897 1.13L6 18l.8-2.685a4.5 4.5 0 011.13-1.897l8.932-8.931zm0 0L19.5 7.125M18 14v4.75A2.25 2.25 0 0115.75 21H5.25A2.25 2.25 0 013 18.75V8.25A2.25 2.25 0 015.25 6H10" />
-              </svg>
-            </div>
-            <div className="flex flex-col">
-              <span className="text-[14px] font-bold text-[#0B2341]">Descrição</span>
-              <p className="text-gray-500 text-[13px]">{descricao}</p>
-            </div>
-          </div>
-
-          <div className="flex gap-4">
-            <div className="p-2.5 bg-gray-50 rounded-xl text-[#288C4E] flex-shrink-0">
-              <svg className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" d="M15 10.5a3 3 0 11-6 0 3 3 0 016 0z" />
-                <path strokeLinecap="round" strokeLinejoin="round" d="M19.5 10.5c0 7.142-7.5 11.25-7.5 11.25S4.5 17.642 4.5 10.5a7.5 7.5 0 1115 0z" />
-              </svg>
-            </div>
-            <div className="flex flex-col">
-              <span className="text-[14px] font-bold text-[#0B2341]">Endereço</span>
-              <p className="text-gray-500 text-[13px]">{endereco}</p>
-            </div>
-          </div>
-        </div>
-
-        <div className="w-full bg-[#F4F9F5] rounded-2xl p-4 flex gap-3 items-center mb-10">
-          <div className="w-8 h-8 bg-white rounded-full flex items-center justify-center flex-shrink-0 text-[#288C4E]">
-            <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="2.5" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" d="M11.25 11.25l.041-.02a.75.75 0 011.063.852l-.708 2.836a.75.75 0 001.063.853l.041-.021M21 12a9 9 0 11-18 0 9 9 0 0118 0zm-9-3.75h.008v.008H12V8.25z" />
-            </svg>
-          </div>
-          <p className="text-[12px] text-gray-500 leading-tight">
-            Acompanhe o andamento da sua demanda na seção "Minhas demandas".
-          </p>
-        </div>
-
-        <div className="w-full flex flex-col gap-3">
+        {/* Header Superior */}
+        <div className="w-full flex items-center justify-between py-4 mb-2">
           <button 
             type="button"
             onClick={() => navigate('/HomeDemandas')}
-            className="w-full bg-[#288C4E] text-white font-bold h-[54px] rounded-xl shadow-sm hover:bg-[#1f6d3d] active:bg-[#18532f] focus:outline-none focus:ring-2 focus:ring-[#288C4E] focus:ring-offset-2 transition-colors cursor-pointer"
+            className="text-slate-500 hover:text-slate-800 p-2 -ml-2 rounded-xl hover:bg-slate-100 transition-colors cursor-pointer"
+            title="Ir para o painel"
           >
-            Ver minhas demandas
+            <svg className="w-6 h-6" fill="none" stroke="currentColor" strokeWidth="2.5" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" d="M10.5 19.5L3 12m0 0l7.5-7.5M3 12h18" />
+            </svg>
           </button>
+          <span className="text-[14px] font-black uppercase tracking-wider text-slate-400">Comprovante Oficial</span>
+          <div className="w-8"></div>
+        </div>
+
+        {/* Card Central de Celebração */}
+        <div className="flex flex-col items-center text-center my-3">
+          <div className="w-20 h-20 bg-gradient-to-tr from-emerald-100 to-emerald-50 rounded-full flex items-center justify-center mb-4 border-4 border-white shadow-md animate-scale-in">
+            <div className="w-12 h-12 bg-[#288C4E] rounded-full flex items-center justify-center text-white shadow-xs">
+              <svg className="w-7 h-7" fill="none" stroke="currentColor" strokeWidth="3.5" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" d="M4.5 12.75l6 6 9-13.5" />
+              </svg>
+            </div>
+          </div>
+          <h1 className="text-[24px] font-black text-[#0B2341] leading-tight mb-2">
+            Demanda Registrada!
+          </h1>
+          <p className="text-slate-500 text-[13px] leading-relaxed max-w-[300px]">
+            Sua solicitação foi gravada com sucesso e encaminhada aos setores competentes.
+          </p>
+        </div>
+
+        {/* Card do Protocolo em Destaque */}
+        <div className="w-full bg-white rounded-3xl p-6 flex flex-col items-center mb-5 border border-slate-200/80 shadow-md">
+          <span className="text-[11px] text-gray-400 font-bold uppercase tracking-wider mb-2">Número do Protocolo</span>
+          <div className="text-[28px] font-black text-[#288C4E] tracking-tight leading-none mb-1 select-all font-mono">
+            {formataProtocolo(protocolo)}
+          </div>
+          <span className="text-[11px] text-gray-400 mb-5">{formataData(dataCriacao)}</span>
           
+          <div className="flex items-center gap-2 w-full">
+            <button 
+              type="button"
+              onClick={handleCopiarProtocolo}
+              aria-label="Copiar número de protocolo"
+              className={`flex-1 flex items-center justify-center gap-2 h-[44px] rounded-xl text-[13px] font-bold shadow-xs transition-all cursor-pointer active:scale-95 ${
+                copiado 
+                  ? 'bg-[#288C4E] text-white border border-[#288C4E]' 
+                  : 'bg-slate-50 border border-slate-200 text-slate-700 hover:bg-slate-100'
+              }`}
+            >
+              {copiado ? (
+                <>
+                  <svg className="w-4 h-4 text-white" fill="none" stroke="currentColor" strokeWidth="3" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M4.5 12.75l6 6 9-13.5" />
+                  </svg>
+                  <span>Copiado!</span>
+                </>
+              ) : (
+                <>
+                  <svg className="w-4 h-4 text-gray-400" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M15.666 3.888A2.25 2.25 0 0013.5 2.25h-3c-1.03 0-1.9.693-2.166 1.638m7.332 0c.055.194.084.4.084.612v0a.75.75 0 01-.75.75H9a.75.75 0 01-.75-.75v0c0-.212.03-.418.084-.612m7.332 0c.646.049 1.288.11 1.927.184 1.1.128 1.907 1.077 1.907 2.185V19.5a2.25 2.25 0 01-2.25 2.25H6.75A2.25 2.25 0 014.5 19.5V6.257c0-1.108.806-2.057 1.907-2.185a48.208 48.208 0 011.927-.184" />
+                  </svg>
+                  <span>Copiar</span>
+                </>
+              )}
+            </button>
+
+            <button 
+              type="button"
+              onClick={handleCompartilhar}
+              className="flex-1 flex items-center justify-center gap-2 h-[44px] rounded-xl text-[13px] font-bold bg-slate-50 border border-slate-200 text-slate-700 hover:bg-slate-100 shadow-xs transition-all cursor-pointer active:scale-95"
+            >
+              <svg className="w-4 h-4 text-gray-500" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" d="M7.217 10.907a2.25 2.25 0 100 2.186m0-2.186c.18.324.283.696.283 1.093s-.103.77-.283 1.093m0-2.186l9.566-5.314m-9.566 7.5l9.566 5.314m0 0a2.25 2.25 0 103.935 2.186 2.25 2.25 0 00-3.935-2.186zm0-12.814a2.25 2.25 0 103.933-2.185 2.25 2.25 0 00-3.933 2.185z" />
+              </svg>
+              <span>Compartilhar</span>
+            </button>
+          </div>
+
+          {/* Resumo da Ocorrência */}
+          <div className="w-full mt-4 pt-4 border-t border-slate-100 flex flex-col gap-1.5 text-left text-[12px] text-slate-600">
+            <div className="flex items-start gap-1.5">
+              <span className="font-bold text-slate-700 flex-shrink-0">📍 Local:</span>
+              <span className="truncate">{endereco}</span>
+            </div>
+            <div className="flex items-start gap-1.5">
+              <span className="font-bold text-slate-700 flex-shrink-0">📝 Relato:</span>
+              <span className="truncate">{descricao}</span>
+            </div>
+          </div>
+        </div>
+
+        {/* Linha do Tempo: Próximas Etapas */}
+        <div className="w-full bg-white border border-slate-200/80 rounded-2xl p-4 mb-6 shadow-2xs">
+          <span className="text-[11px] font-black uppercase tracking-wider text-slate-400 block mb-3">
+            O que acontece agora?
+          </span>
+
+          <div className="flex flex-col gap-3 relative pl-4 before:content-[''] before:absolute before:left-[7px] before:top-2 before:bottom-2 before:w-[2px] before:bg-slate-100">
+            <div className="flex items-start gap-2.5 relative">
+              <span className="absolute -left-[14px] top-1 w-2.5 h-2.5 rounded-full bg-[#288C4E] ring-2 ring-emerald-100"></span>
+              <div className="flex flex-col">
+                <span className="text-[12px] font-bold text-slate-800">1. Demanda recebida e protocolada</span>
+                <span className="text-[11px] text-gray-400">Gravada oficialmente com GPS e foto</span>
+              </div>
+            </div>
+
+            <div className="flex items-start gap-2.5 relative">
+              <span className="absolute -left-[14px] top-1 w-2.5 h-2.5 rounded-full bg-amber-400 ring-2 ring-amber-100"></span>
+              <div className="flex flex-col">
+                <span className="text-[12px] font-bold text-slate-800">2. Triagem e direcionamento de equipe</span>
+                <span className="text-[11px] text-gray-400">Secretaria responsável notificada</span>
+              </div>
+            </div>
+
+            <div className="flex items-start gap-2.5 relative">
+              <span className="absolute -left-[14px] top-1 w-2.5 h-2.5 rounded-full bg-slate-300"></span>
+              <div className="flex flex-col">
+                <span className="text-[12px] font-bold text-slate-800">3. Execução e resposta oficial</span>
+                <span className="text-[11px] text-gray-400">Você acompanha o progresso pelo CPF</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* Botões de Navegação Final */}
+        <div className="w-full flex flex-col gap-2.5">
           <button 
             type="button"
-            onClick={() => navigate('/RegistrarDemanda')}
-            className="w-full bg-white border border-gray-200 text-[#0B2341] font-bold h-[54px] rounded-xl hover:bg-gray-50 active:bg-gray-100 focus:outline-none focus:ring-2 focus:ring-[#288C4E] focus:ring-offset-2 transition-colors cursor-pointer"
+            onClick={() => navigate('/HomeDemandas')}
+            className="w-full bg-gradient-to-r from-[#21844C] to-[#288C4E] hover:from-[#1b6b3e] hover:to-[#21844C] text-white font-black h-[52px] rounded-2xl shadow-md hover:shadow-lg transition-all cursor-pointer flex items-center justify-center gap-2 active:scale-[0.98]"
           >
-            Registrar nova demanda
+            <span>Acompanhar minhas demandas</span>
+            <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="3" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" d="M8.25 4.5l7.5 7.5-7.5 7.5" />
+            </svg>
           </button>
 
           <button 
             type="button"
-            onClick={() => navigate('/AcessarDemanda')}
-            className="w-full text-gray-400 font-bold h-[44px] rounded-xl hover:text-gray-600 active:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-[#288C4E] transition-colors cursor-pointer mt-1 text-[14px]"
+            onClick={() => navigate('/RegistrarDemanda')}
+            className="w-full bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 font-bold h-[48px] rounded-2xl transition-all cursor-pointer flex items-center justify-center text-[13px] active:scale-[0.98]"
           >
-            Voltar ao início
+            Registrar outra demanda +
           </button>
         </div>
+
       </div>
     </div>
   );

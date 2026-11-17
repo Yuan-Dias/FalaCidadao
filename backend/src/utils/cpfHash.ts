@@ -26,3 +26,12 @@ export const gerarCpfHash = (cpf: string): string => {
     const pepper = getPepper();
     return crypto.createHmac('sha256', pepper).update(limpo).digest('hex');
 };
+
+/**
+ * Mascara o CPF conforme boas práticas de privacidade e LGPD (ex: ***.***.***-12).
+ */
+export const mascararCpf = (cpf: string): string => {
+    const limpo = normalizarCpf(cpf);
+    if (limpo.length !== 11) return '***.***.***-**';
+    return `***.***.***-${limpo.slice(9, 11)}`;
+};

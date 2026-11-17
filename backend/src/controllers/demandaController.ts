@@ -3,6 +3,7 @@ import { registrarDemanda, consultarDemanda, listarDemandasPorCpfPaginado } from
 import { db } from '../config/firebase.js';
 import { buscarCpfPorUuid } from '../repositories/cidadaoRepository.js';
 import { validarCPF } from '../services/cidadaoService.js';
+import { mascararCpf } from '../utils/cpfHash.js';
 import logger from '../utils/logger.js';
 import { AppError } from '../utils/AppError.js';
 import { ERROS } from '@falacidadao/shared';
@@ -55,7 +56,10 @@ export const criarDemanda = async (req: Request, res: Response, next: NextFuncti
             sucesso: true,
             mensagem: 'Demanda registrada com sucesso!',
             protocolo: resultado.protocolo,
-            dados: resultado.demanda
+            dados: {
+                ...resultado.demanda,
+                cpf: mascararCpf(cpf)
+            }
         });
     } catch (error) {
         logger.error('Erro ao criar demanda:', error);

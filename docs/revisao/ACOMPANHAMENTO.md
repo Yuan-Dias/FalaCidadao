@@ -124,6 +124,8 @@ Não repetir senhas, tokens ou credenciais neste relatório. Documentar os resul
 | GB-008 | 15/11/2026 | Recorte 3B.2 autorizado: sessão no frontend (Lembrar de mim, renovação automática, Bearer em todas as chamadas administrativas) e proteção das rotas | 20 testes frontend passaram; navegador: URL direta sem sessão, sessão adulterada e senha incorreta voltam ao login. Login real pendente de teste pelo usuário |
 | GB-009 | 15/11/2026 | Lembrar de mim redefinido pelo usuário: preencher e-mail e senha do último login | E-mail no localStorage; senha somente no gerenciador de senhas do navegador (PasswordCredential). 24 testes; navegador: login real, e-mail lembrado/esquecido conforme a caixa, senha ausente de todo armazenamento do app. Preenchimento da senha não testável no navegador embutido (sem gerenciador) |
 | GB-010 | 15/11/2026 | Passo 2: builds da prefeitura e do cidadão desbloqueados | `npm run build` aprovado nos dois frontends; 69 + 24 testes; navegador: 4 páginas do cidadão e Perfil abertos sem erro de console |
+| GB-011 | 16/11/2026 | Passo 3: troca de senha do gestor (sucesso falso, 401 que deslogava, sessão invalidada após troca) | 78 testes backend e 25 frontend; API real via subagente (11/11); navegador: senha errada, confirmação divergente e rede simulada. Troca real bloqueada pela política de permissões — pendente com o usuário |
+| GB-012 | 16/11/2026 | Correções do passo 3 aprovadas: erro de rede legível no apiFetch, sucesso mesmo sem sessão nova, versão da sessão contra renovação desatualizada | 78 backend / 28 frontend; teste de mutação confirmou que os testes de corrida falham sem a correção; navegador: rede simulada e senha errada |
 
 ## Registro da parte 2 — login
 
@@ -290,6 +292,28 @@ Efeito em produção: os dois frontends voltam a gerar `dist/` para publicação
 Testes: build prefeitura (38 módulos) e cidadão (30 módulos) aprovados; 69 testes backend e 24 frontend aprovados; navegador — cidadão: Início → Ver todos os avisos → Minhas demandas → Registrar demanda (dados fictícios) → Confirmação, sem erros de console; prefeitura: Perfil com sessão real exibindo matrícula e setor. Lint: permanecem erros anteriores não bloqueantes (Perfil: `error` sem uso no bloco da troca de senha e ícones criados no render; HomeDemandas: dois `any`).
 
 Achado confirmado: a tela de confirmação do cidadão informa "Demanda registrada com sucesso!" sem nenhuma chamada à API (passo 10).
+
+## Registro GB-011 — passo 3: troca de senha
+
+Problemas: (1) a tela exibia "Senha alterada com sucesso!" para 401, 5xx e queda de rede (reproduzido); (2) o backend respondia 401 para senha atual incorreta, e o `apiFetch` interpretava como sessão expirada e deslogava (análise de código); (3) a troca de senha invalida o refreshToken no Firebase e o backend não devolvia sessão nova (análise de código e documentação do Firebase).
+
+Alterações: `adminController.alterarSenha` — `no-store`, validação de tipo, senha incorreta 400, `TOO_MANY_ATTEMPTS` 429, `WEAK_PASSWORD` 400, outras falhas 502, `returnSecureToken: true` e resposta com nova sessão via `validarCredenciaisSessao`; Swagger atualizado. `sessao.ts` — `atualizarSessao` (reutilizada por `renovar`). `Perfil_gestor.handleAlterarSenha` — sucesso só com `response.ok`, mensagem do backend em erro, nova sessão salva, erro de rede como erro. Testes: `backend/test/controllers/alterarSenha.test.ts` (9) e caso novo em `sessao.test.ts`.
+
+Verificação: 78 backend / 25 frontend / build prefeitura aprovados. Subagente Haiku (API real, sem trocar senha): 11/11 casos aprovados, incluindo senha errada → 400 e sessão ainda válida. Navegador: senha atual errada → mensagem e permanência no Perfil; confirmação divergente → mensagem sem chamada à API; rede simulada fora → não exibe sucesso, porém mostra "Failed to fetch" cru (falha encontrada). Troca real de senha não executada: bloqueada pela política de permissões da sessão; deve ser feita pelo usuário.
+
+Pendências encontradas: corrigidas em GB-012.
+
+Revisão de segurança (subagente Haiku, conferida manualmente): senha do seed versionada; `authMiddleware` assume `secretaria` por padrão e sem `setor` não filtra (acesso a todos os setores); perfil buscado por e-mail sem `email_verified`/uid; `verifyIdToken` sem checagem de revogação (ID token roubado vale até 1 h após troca de senha); sem limite de tentativas no backend; refreshToken persistido no localStorage e senha devolvida em `mediation: 'silent'`; `errorHandler` devolve mensagens internas (reproduzido: login sem JSON retorna "Cannot destructure property 'email'..."); e-mail em log; CORS aberto.
+
+## Registro GB-012 — correções do passo 3
+
+Aprovado pelo usuário após explicação linha por linha.
+
+- `sessao.ts`: constante `ERRO_CONEXAO`; `enviar` do `apiFetch` captura falha de rede e lança a mensagem legível (vale para todas as telas). Contador `versaoSessao` incrementado em `limparSessao` (login, troca de sessão, saída); `renovar` guarda a versão inicial e, se ela mudou ao receber a resposta, usa a sessão atual (`obterSessao() ?? encerrar()`) sem aplicar a resposta — impede que a resposta 400 de um refreshToken revogado apague a sessão nova e que Sair seja desfeito por uma renovação em andamento.
+- `adminController.alterarSenha`: se o Firebase trocar a senha sem devolver sessão completa, responde 200 sem token e registra aviso (antes 502).
+- `Perfil_gestor`: nesse caso exibe "Senha alterada com sucesso! Se for solicitado, entre novamente com a nova senha."
+
+Testes: backend 78/78 (teste de sessão incompleta passou a exigir 200); frontend 28/28 com 3 novos (rede fora na chamada principal; troca de sessão durante renovação; Sair durante renovação). Mutação: removida a checagem de versão, os 2 testes de corrida falharam; código restaurado. Navegador: rede simulada fora na rota de senha → mensagem em português, sessão mantida; senha atual errada → 400, mensagem e permanência no Perfil. Corrida não reproduzível manualmente (milissegundos): coberta pelos testes. Troca real de senha continua pendente com o usuário.
 
 ## Próxima parte sugerida — ainda sem implementação
 

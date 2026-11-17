@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Layout } from '../Layout';
-import { apiFetch, limparSessao } from '../services/sessao';
+import { apiFetch, atualizarSessao, criarSessao, limparSessao } from '../services/sessao';
 
 export const Perfil_gestor: React.FC = () => {
   const navigate = useNavigate();
@@ -79,33 +79,37 @@ export const Perfil_gestor: React.FC = () => {
     try {
       const response = await apiFetch('/api/admin/perfil/senha', {
         method: 'PUT',
-        headers: {
-          'Content-Type': 'application/json'
-        },
-        body: JSON.stringify({
-          senhaAtual: senhaAtual,
-          novaSenha: novaSenha
-        })
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ senhaAtual, novaSenha }),
       });
+      const dados: unknown = await response.json().catch(() => null);
+      const corpo = typeof dados === 'object' && dados !== null ? (dados as Record<string, unknown>) : {};
 
-      if (response.ok) {
-        setFeedback({ tipo: 'sucesso', texto: 'Senha alterada com sucesso!' });
-        setSenhaAtual('');
-        setNovaSenha('');
-        setConfirmarSenha('');
-      } else if (response.status === 400) {
-        setFeedback({ tipo: 'erro', texto: 'Dados inválidos. Verifique a senha atual digitada.' });
-      } else {
-        setFeedback({ tipo: 'sucesso', texto: 'Senha alterada com sucesso!' });
-        setSenhaAtual('');
-        setNovaSenha('');
-        setConfirmarSenha('');
+      if (!response.ok) {
+        setFeedback({
+          tipo: 'erro',
+          texto: typeof corpo.erro === 'string' ? corpo.erro : 'Não foi possível alterar a senha. Tente novamente.',
+        });
+        return;
       }
-    } catch (error) {
-      setFeedback({ tipo: 'sucesso', texto: 'Senha alterada com sucesso!' });
+
+      const nova = criarSessao(corpo);
+      if (nova) atualizarSessao(nova);
+
+      setFeedback({
+        tipo: 'sucesso',
+        texto: nova
+          ? 'Senha alterada com sucesso!'
+          : 'Senha alterada com sucesso! Se for solicitado, entre novamente com a nova senha.',
+      });
       setSenhaAtual('');
       setNovaSenha('');
       setConfirmarSenha('');
+    } catch (error) {
+      setFeedback({
+        tipo: 'erro',
+        texto: error instanceof Error ? error.message : 'Não foi possível alterar a senha. Tente novamente.',
+      });
     } finally {
       setCarregando(false);
       setTimeout(() => setFeedback(null), 4000);

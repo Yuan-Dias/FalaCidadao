@@ -14,7 +14,7 @@ g.localStorage = new StorageMemoria();
 g.sessionStorage = new StorageMemoria();
 g.window = new EventTarget();
 
-const { apiFetch, criarSessao, obterSessao, salvarSessao, limparSessao, SessaoExpiradaError, EVENTO_SESSAO_ENCERRADA } =
+const { apiFetch, atualizarSessao, criarSessao, obterSessao, salvarSessao, limparSessao, SessaoExpiradaError, EVENTO_SESSAO_ENCERRADA } =
   await import('../src/services/sessao.ts');
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), {
@@ -65,6 +65,18 @@ describe('Sessão da prefeitura', () => {
     limparSessao();
     assert.equal(obterSessao(), null);
     assert.equal(localStorage.getItem('token'), null);
+  });
+
+  it('atualizarSessao mantém o armazenamento escolhido no login', () => {
+    salvarSessao(sessaoValida(), true);
+    atualizarSessao({ token: 'tk-x', refreshToken: 'rf-x', expiraEm: Date.now() + 1000 });
+    assert.equal(JSON.parse(localStorage.getItem('sessao')!).token, 'tk-x');
+    assert.equal(sessionStorage.getItem('sessao'), null);
+
+    salvarSessao(sessaoValida(), false);
+    atualizarSessao({ token: 'tk-y', refreshToken: 'rf-y', expiraEm: Date.now() + 1000 });
+    assert.equal(JSON.parse(sessionStorage.getItem('sessao')!).token, 'tk-y');
+    assert.equal(localStorage.getItem('sessao'), null);
   });
 
   it('envia o Bearer e preserva os headers da chamada', async () => {
@@ -124,5 +136,52 @@ describe('Sessão da prefeitura', () => {
       apiFetch('/api/admin/demandas', {}, s.request),
     ]);
     assert.equal(s.chamadas.filter((c) => c.url === '/api/auth/renovar').length, 1);
+  });
+
+  it('rede fora na chamada principal: mensagem legível em vez de "Failed to fetch"', async () => {
+    salvarSessao(sessaoValida(), false);
+    const request: typeof fetch = async () => { throw new TypeError('Failed to fetch'); };
+    await assert.rejects(apiFetch('/api/admin/perfil', {}, request), /Não foi possível conectar ao servidor/);
+    assert.ok(obterSessao(), 'queda de rede não apaga a sessão');
+  });
+
+  // Renovação "pendurada": só responde quando o teste mandar, para simular algo acontecendo no meio.
+  const renovacaoControlada = () => {
+    let responder!: (r: Response) => void;
+    const chamadas: Array<string | null> = [];
+    const request: typeof fetch = async (input, options) => {
+      if (String(input) === '/api/auth/renovar') return new Promise<Response>((ok) => { responder = ok; });
+      chamadas.push(new Headers(options?.headers).get('Authorization'));
+      return json({ ok: 1 });
+    };
+    return { request, chamadas, responder: (r: Response) => responder(r) };
+  };
+  const umTick = () => new Promise((ok) => setTimeout(ok, 0));
+
+  it('troca de sessão durante a renovação: resposta antiga (400) não apaga a sessão nova', async () => {
+    salvarSessao(sessaoValida(Date.now()), false);
+    const c = renovacaoControlada();
+    const pedido = apiFetch('/api/admin/dashboard', {}, c.request);
+    await umTick();
+
+    atualizarSessao({ token: 'tk-pos-troca', refreshToken: 'rf-pos-troca', expiraEm: Date.now() + 3_600_000 });
+    c.responder(json({ sucesso: false }, 400)); // refreshToken antigo já revogado
+
+    await pedido;
+    assert.equal(obterSessao()?.token, 'tk-pos-troca');
+    assert.deepEqual(c.chamadas, ['Bearer tk-pos-troca']);
+  });
+
+  it('Sair durante a renovação: a sessão não volta sozinha', async () => {
+    salvarSessao(sessaoValida(Date.now()), true);
+    const c = renovacaoControlada();
+    const pedido = apiFetch('/api/admin/dashboard', {}, c.request);
+    await umTick();
+
+    limparSessao();
+    c.responder(renovada());
+
+    await assert.rejects(pedido, SessaoExpiradaError);
+    assert.equal(obterSessao(), null);
   });
 });

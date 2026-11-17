@@ -8,6 +8,7 @@ const CHAVE = 'sessao';
 export const EVENTO_SESSAO_ENCERRADA = 'sessao-encerrada';
 // Renova um pouco antes de vencer para a requisição não chegar ao backend com token expirado.
 const MARGEM_RENOVACAO_MS = 60_000;
+const ERRO_CONEXAO = 'Não foi possível conectar ao servidor. Verifique sua conexão e tente novamente.';
 
 export class SessaoExpiradaError extends Error {
   constructor() {
@@ -17,6 +18,9 @@ export class SessaoExpiradaError extends Error {
 }
 
 const armazenamentos = (): Storage[] => [localStorage, sessionStorage];
+
+// Sobe a cada login, troca de sessão ou saída. Renovações iniciadas antes descartam o próprio resultado.
+let versaoSessao = 0;
 
 const isSessao = (v: unknown): v is Sessao => {
   const s = v as Sessao;
@@ -58,8 +62,13 @@ export const salvarSessao = (sessao: Sessao, lembrar: boolean): void => {
   (lembrar ? localStorage : sessionStorage).setItem(CHAVE, JSON.stringify(sessao));
 };
 
+/** Troca a sessão mantendo o armazenamento escolhido no login (Lembrar de mim). */
+export const atualizarSessao = (sessao: Sessao): void =>
+  salvarSessao(sessao, localStorage.getItem(CHAVE) !== null);
+
 /** Lança erro se o navegador bloquear o armazenamento, para a tela não fingir que saiu. */
 export const limparSessao = (): void => {
+  versaoSessao++;
   for (const storage of armazenamentos()) {
     storage.removeItem(CHAVE);
     storage.removeItem('token'); // chave usada pela versão anterior do login
@@ -81,7 +90,7 @@ let renovacaoEmAndamento: Promise<Sessao> | null = null;
 
 const renovar = (atual: Sessao, request: typeof fetch): Promise<Sessao> => {
   renovacaoEmAndamento ??= (async () => {
-    const lembrar = localStorage.getItem(CHAVE) !== null;
+    const versaoInicial = versaoSessao;
     let response: Response;
     try {
       response = await request('/api/auth/renovar', {
@@ -90,8 +99,10 @@ const renovar = (atual: Sessao, request: typeof fetch): Promise<Sessao> => {
         body: JSON.stringify({ refreshToken: atual.refreshToken }),
       });
     } catch {
-      throw new Error('Não foi possível conectar ao servidor. Verifique sua conexão e tente novamente.');
+      throw new Error(ERRO_CONEXAO);
     }
+    // A sessão mudou enquanto esperávamos (troca de senha, login ou Sair): usa a atual, não esta resposta.
+    if (versaoSessao !== versaoInicial) return obterSessao() ?? encerrar();
     // 400/401: credencial recusada → novo login. 429/5xx: problema temporário, mantém a sessão.
     if (response.status === 400 || response.status === 401) return encerrar();
     if (!response.ok) throw new Error('Não foi possível renovar sua sessão. Tente novamente em instantes.');
@@ -99,7 +110,7 @@ const renovar = (atual: Sessao, request: typeof fetch): Promise<Sessao> => {
     const dados: unknown = await response.json().catch(() => null);
     const nova = typeof dados === 'object' && dados !== null ? criarSessao(dados as Record<string, unknown>) : null;
     if (!nova) throw new Error('O servidor retornou uma resposta inválida. Tente novamente mais tarde.');
-    salvarSessao(nova, lembrar);
+    atualizarSessao(nova);
     return nova;
   })().finally(() => {
     renovacaoEmAndamento = null;
@@ -123,10 +134,14 @@ export const apiFetch = async (
     sessao = await renovar(sessao, request);
   }
 
-  const enviar = (token: string) => {
+  const enviar = async (token: string) => {
     const headers = new Headers(init.headers);
     headers.set('Authorization', `Bearer ${token}`);
-    return request(url, { ...init, headers });
+    try {
+      return await request(url, { ...init, headers });
+    } catch {
+      throw new Error(ERRO_CONEXAO);
+    }
   };
 
   let response = await enviar(sessao.token);

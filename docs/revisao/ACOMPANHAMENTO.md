@@ -129,6 +129,7 @@ Não repetir senhas, tokens ou credenciais neste relatório. Documentar os resul
 | GB-013 | 16/11/2026 | Merge da main (trabalho do Yuan) na branch de revisão; conflito único em ConfirmacaoProtocolo.tsx resolvido com a versão da main | 95 backend / 28 prefeitura / 8 cidadão e 3 builds; navegador após merge: login, Home, Perfil (senha errada, rede fora), Sair, Voltar e URL direta; CPF inválido no cidadão. Troca real de senha executada pelo usuário com sucesso (login posterior com a nova senha) |
 | GB-014 | 17/11/2026 | P4: acesso administrativo fail-closed (tipo vazio/desconhecido e secretaria sem setor recusados), regra única podeAcessarSetor, filtros por setor para todo não-gestor, nome no perfil | 104 backend / 28 prefeitura; mutação confirmou os testes; navegador como gestor: 5 telas, perfil com nome, detalhe e histórico 200. Encontrado: lista filtrada por setor dá 500 por índice Firestore ausente (P8) e expõe a mensagem interna (P5) |
 | GB-015 | 17/11/2026 | P8: índices compostos do Firestore declarados e publicados (firebase.json/.firebaserc criados) | Deploy pelo usuário logado; 7 índices READY; 8 consultas admin (lista e dashboard com setor/status/período) passaram de 500 para 200. Tela de Demandas sem 500, porém ainda mockada (P11) |
+| GB-016 | 17/11/2026 | Merge da main (21 commits do Yuan) e liberação da origem do painel (5174) no CORS estrito; variáveis novas documentadas no .env.example | 107 backend / 28 prefeitura / 18 cidadão e 3 builds; índice cpf_hash publicado; CORS: 5174 e 5173 aceitas, origem desconhecida barrada; navegador: login e 5 telas com todas as chamadas 200 |
 
 ## Registro da parte 2 — login
 
@@ -349,6 +350,18 @@ Alterações: `backend/firestore.indexes.json` com 6 índices novos em `demandas
 Publicação: usuário fez `firebase login`; `npm --prefix backend run deploy:indexes` concluído. `firebase firestore:indexes` mostrou os 7 índices `CREATING` e, cerca de 10 minutos depois, `READY`. Achado: o índice do cidadão `cpf↑ data↓` também só foi criado neste deploy (a ADR 003 indicava execução) — avisar o Yuan.
 
 Testes: antes de ficarem prontos, 500 (link do erro decodificado confirmou os mesmos campos declarados). Depois: lista por setor, status, setor+status, setor+período, status+período e dashboard com período e setor+período → 200; `setor=Saúde` → 200 com 0 itens. Navegador: tela de Demandas sem 500 na aba Rede, mas continua exibindo demandas fictícias (envelope não lido, setor fixo e falha silenciosa) — P11.
+
+## Registro GB-016 — merge da main e CORS do painel
+
+A `main` recebeu 21 commits do Yuan (upload de fotos, GPS, avisos, robustez, LGPD, cabeçalhos de segurança e CORS estrito). Merge sem conflitos; `firestore.indexes.json` passou a ter 8 índices (inclui `cpf_hash↑ data↓` do Yuan, publicado com `deploy:indexes`).
+
+Problema: o CORS estrito (`backend/src/app.ts`) usa `ALLOWED_ORIGINS` ou, sem ela, a lista `localhost:5173`, `localhost:3000`, `127.0.0.1:5173`. O painel roda em `localhost:5174` e o navegador envia essa origem mesmo pelo proxy do Vite — o login da prefeitura seria recusado. Confirmado por leitura do código; a recusa de origem fora da lista foi reproduzida (origem desconhecida → 500).
+
+Correção (autorizada pelo usuário após conversa com o Yuan): lista padrão inclui `localhost:5174` e `127.0.0.1:5174`. `backend/.env.example` documenta `ALLOWED_ORIGINS` (produção deve listar o endereço do cidadão e o do painel) e `CPF_PEPPER`, `CPF_CIPHER_KEY`, `CAPTCHA_SECRET_KEY` (obrigatórias em produção).
+
+Testes: backend 107/107, prefeitura 28/28, cidadão 18/18, três builds. HTTP: origem 5174 e 5173 chegam ao controller (400 por corpo vazio); `http://site-malicioso.test` barrada. Navegador: login e as 5 telas, todas as chamadas 200; os 500 no histórico do console são anteriores aos índices ficarem prontos. Observação para o Yuan: origem recusada responde 500 (erro do callback de CORS), o esperado seria 403.
+
+Lembrete: as telas de Demandas, Postagens, Relatórios, Perfil e partes da Home continuam com dados mockados (P9–P15).
 
 ## Próxima parte sugerida — ainda sem implementação
 

@@ -46,37 +46,69 @@ export default function RegistrarDemanda() {
     setCpf(value);
   };
 
-  const handleObterLocalizacaoAtual = () => {
-    if (!navigator.geolocation) {
-      toastService.warning('Geolocalização não é suportada pelo seu navegador.');
+  /**
+   * Captura automática da localização via GPS do dispositivo quando a foto é tirada/selecionada.
+   */
+  const handleObterLocalizacaoAutomatica = () => {
+    if (typeof navigator === 'undefined' || !navigator.geolocation) {
+      toastService.warning('Geolocalização não é suportada pelo seu dispositivo.');
+      if (!endereco) {
+        setEndereco('Localização aproximada (dispositivo sem GPS)');
+      }
       return;
     }
 
     setObtendoLocalizacao(true);
+
     navigator.geolocation.getCurrentPosition(
-      (pos) => {
-        setLatitude(pos.coords.latitude);
-        setLongitude(pos.coords.longitude);
-        setObtendoLocalizacao(false);
-        toastService.success('Localização aproximada capturada!');
-        if (!endereco) {
-          setEndereco(`Coordenadas: ${pos.coords.latitude.toFixed(5)}, ${pos.coords.longitude.toFixed(5)}`);
+      async (pos) => {
+        const lat = pos.coords.latitude;
+        const lon = pos.coords.longitude;
+        setLatitude(lat);
+        setLongitude(lon);
+
+        // Tenta obter o nome legível da rua via geocodificação reversa
+        try {
+          const res = await fetch(
+            `https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lon}&zoom=18&addressdetails=1`,
+            {
+              headers: { 'Accept-Language': 'pt-BR' },
+              signal: AbortSignal.timeout(3500),
+            }
+          );
+
+          if (res.ok) {
+            const data = await res.json();
+            if (data && data.display_name) {
+              const road = data.address?.road || data.address?.suburb || '';
+              const city = data.address?.city || data.address?.town || data.address?.municipality || '';
+              const shortAddress = road && city ? `${road}, ${city}` : data.display_name;
+              setEndereco(shortAddress);
+              setObtendoLocalizacao(false);
+              toastService.success('Localização capturada automaticamente com a foto!');
+              return;
+            }
+          }
+        } catch {
+          // Fallback silencioso para coordenadas
         }
+
+        setEndereco(`Localização GPS (${lat.toFixed(5)}, ${lon.toFixed(5)})`);
+        setObtendoLocalizacao(false);
+        toastService.success('Coordenadas GPS capturadas automaticamente!');
       },
       (err) => {
         setObtendoLocalizacao(false);
-        loggerGeolocError(err);
+        if (err.code === 1) {
+          toastService.warning('Permissão de GPS necessária para registrar a localização da foto.');
+          setEndereco('Localização do anexo (permissão GPS não concedida)');
+        } else {
+          toastService.warning('Não foi possível obter o sinal GPS do dispositivo no momento.');
+          setEndereco('Localização aproximada da foto');
+        }
       },
-      { timeout: 10000 }
+      { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 }
     );
-  };
-
-  const loggerGeolocError = (err: GeolocationPositionError) => {
-    if (err.code === 1) {
-      toastService.warning('Permissão de localização negada.');
-    } else {
-      toastService.warning('Não foi possível obter a localização atual.');
-    }
   };
 
   const handleSelecionarFoto = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -93,6 +125,9 @@ export default function RegistrarDemanda() {
       if (fileInputRef.current) fileInputRef.current.value = '';
       return;
     }
+
+    // Puxa a localização automática imediatamente ao anexar/tirar a foto
+    handleObterLocalizacaoAutomatica();
 
     // Cria preview local imediato
     const objectUrl = URL.createObjectURL(file);
@@ -122,6 +157,9 @@ export default function RegistrarDemanda() {
     setFotoUrl(null);
     setFotoPreview(null);
     setNomeArquivoFoto(null);
+    setEndereco('');
+    setLatitude(null);
+    setLongitude(null);
     if (fileInputRef.current) {
       fileInputRef.current.value = '';
     }
@@ -132,6 +170,11 @@ export default function RegistrarDemanda() {
 
     if (enviandoFoto) {
       toastService.warning('Aguarde o término do envio da foto para prosseguir.');
+      return;
+    }
+
+    if (obtendoLocalizacao) {
+      toastService.warning('Aguarde a captura automática da localização GPS.');
       return;
     }
 
@@ -147,9 +190,15 @@ export default function RegistrarDemanda() {
       return;
     }
 
-    if (!endereco.trim()) {
-      toastService.warning('Informe o endereço da demanda.');
-      return;
+    // Garante que a foto e localização estejam presentes
+    let enderecoFinal = endereco.trim();
+    if (!enderecoFinal) {
+      if (!fotoUrl && !fotoPreview) {
+        toastService.warning('Tire ou anexe uma foto da ocorrência para capturar a localização.');
+        fileInputRef.current?.click();
+        return;
+      }
+      enderecoFinal = 'Localização registrada via foto';
     }
 
     setEnviando(true);
@@ -158,7 +207,7 @@ export default function RegistrarDemanda() {
       const res = await demandaService.criar({
         cpf: cpfLimpo,
         descricao: descricao.trim(),
-        endereco: endereco.trim(),
+        endereco: enderecoFinal,
         fotoUrl: fotoUrl ?? null,
         latitude,
         longitude,
@@ -185,8 +234,9 @@ export default function RegistrarDemanda() {
           <button 
             type="button"
             onClick={() => navigate(-1)} 
-            className="text-slate-800 p-1 -ml-1 cursor-pointer hover:bg-gray-100 rounded-lg transition-colors"
+            className="text-slate-800 p-1 -ml-1 cursor-pointer hover:bg-gray-100 rounded-lg transition-colors focus:outline-none focus:ring-2 focus:ring-[#288C4E]"
             disabled={enviando}
+            aria-label="Voltar"
           >
             <svg className="w-6 h-6" fill="none" stroke="currentColor" strokeWidth="2.5" viewBox="0 0 24 24">
               <path strokeLinecap="round" strokeLinejoin="round" d="M10.5 19.5L3 12m0 0l7.5-7.5M3 12h18" />
@@ -205,7 +255,7 @@ export default function RegistrarDemanda() {
         {/* Título e Subtítulo */}
         <div className="mb-6">
           <h1 className="text-[18px] font-bold text-[#0B2341] mb-1">Descreva o problema ou solicitação</h1>
-          <p className="text-gray-400 text-[13px]">Preencha os campos abaixo para registrar sua demanda.</p>
+          <p className="text-gray-400 text-[13px]">Ao tirar a foto, a localização do problema será capturada automaticamente.</p>
         </div>
 
         {/* Formulário */}
@@ -256,15 +306,15 @@ export default function RegistrarDemanda() {
             <span className="absolute bottom-2 right-3 text-[11px] text-gray-400">{descricao.length}/500</span>
           </div>
 
-          {/* Campo de Foto Real com Upload */}
+          {/* Campo de Foto com Captura Automática de Localização */}
           <div className="flex flex-col gap-1.5">
-            <label className="text-[13px] font-bold text-[#0B2341]">Foto <span className="text-gray-400 font-normal">(opcional)</span></label>
-            <p className="text-gray-400 text-[12px] -mt-1">Envie fotos que ajudem a entender melhor o problema.</p>
+            <label className="text-[13px] font-bold text-[#0B2341]">Foto da ocorrência <span className="text-emerald-700 font-bold">*</span></label>
+            <p className="text-gray-400 text-[12px] -mt-1">Tire uma foto do local para capturar a localização exata automaticamente.</p>
 
             <input 
               type="file"
               ref={fileInputRef}
-              accept="image/png, image/jpeg, image/webp"
+              accept="image/*"
               onChange={handleSelecionarFoto}
               className="hidden"
             />
@@ -293,7 +343,7 @@ export default function RegistrarDemanda() {
                       <svg className="w-3.5 h-3.5 text-emerald-600" fill="none" stroke="currentColor" strokeWidth="2.5" viewBox="0 0 24 24">
                         <path strokeLinecap="round" strokeLinejoin="round" d="M4.5 12.75l6 6 9-13.5" />
                       </svg>
-                      Anexada com sucesso
+                      Foto anexada com sucesso
                     </span>
                   )}
                 </div>
@@ -301,7 +351,7 @@ export default function RegistrarDemanda() {
                   type="button"
                   onClick={handleRemoverFoto}
                   disabled={enviando || enviandoFoto}
-                  className="p-2 text-gray-400 hover:text-red-500 rounded-lg cursor-pointer transition-colors"
+                  className="p-2 text-gray-400 hover:text-red-500 rounded-lg cursor-pointer transition-colors focus:outline-none focus:ring-2 focus:ring-red-400"
                   title="Remover foto"
                 >
                   <svg className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
@@ -312,62 +362,85 @@ export default function RegistrarDemanda() {
             ) : (
               <button 
                 type="button" 
-                onClick={() => fileInputRef.current?.click()}
+                onClick={() => {
+                  handleObterLocalizacaoAutomatica();
+                  fileInputRef.current?.click();
+                }}
                 disabled={enviando}
-                className="w-full h-[85px] border-2 border-dashed border-gray-200 bg-white rounded-xl flex flex-col items-center justify-center gap-1.5 text-slate-700 hover:bg-slate-50 active:bg-slate-100 transition-colors cursor-pointer"
+                className="w-full h-[95px] border-2 border-dashed border-emerald-300 bg-emerald-50/40 hover:bg-emerald-50 rounded-xl flex flex-col items-center justify-center gap-1.5 text-slate-700 active:bg-emerald-100 transition-colors cursor-pointer focus:outline-none focus:ring-2 focus:ring-[#288C4E] focus:ring-offset-1"
               >
-                <svg className="w-6 h-6 text-[#288C4E]" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" d="M6.827 6.175A2.31 2.31 0 015.186 7.23c-.38.054-.757.112-1.134.175C2.999 7.58 2.25 8.507 2.25 9.574V18a2.25 2.25 0 002.25 2.25h15A2.25 2.25 0 0021.75 18V9.574c0-1.067-.75-1.994-1.802-2.169a47.865 47.865 0 00-1.134-.175 2.31 2.31 0 01-1.64-1.055l-.822-1.316a2.192 2.192 0 00-1.736-1.039 48.774 48.774 0 00-5.232 0 2.192 2.192 0 00-1.736 1.039l-.821 1.316z" />
-                  <path strokeLinecap="round" strokeLinejoin="round" d="M16.5 12.75a4.5 4.5 0 11-9 0 4.5 4.5 0 019 0zM18.75 10.5h.008v.008h-.008V10.5z" />
-                </svg>
-                <span className="text-[13px] font-bold">Adicionar foto</span>
-                <span className="text-[10px] text-gray-400">Formatos: JPG, PNG, WEBP (máx. 10MB)</span>
+                <div className="w-10 h-10 rounded-full bg-emerald-100 text-[#288C4E] flex items-center justify-center">
+                  <svg className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M6.827 6.175A2.31 2.31 0 015.186 7.23c-.38.054-.757.112-1.134.175C2.999 7.58 2.25 8.507 2.25 9.574V18a2.25 2.25 0 002.25 2.25h15A2.25 2.25 0 0021.75 18V9.574c0-1.067-.75-1.994-1.802-2.169a47.865 47.865 0 00-1.134-.175 2.31 2.31 0 01-1.64-1.055l-.822-1.316a2.192 2.192 0 00-1.736-1.039 48.774 48.774 0 00-5.232 0 2.192 2.192 0 00-1.736 1.039l-.821 1.316z" />
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M16.5 12.75a4.5 4.5 0 11-9 0 4.5 4.5 0 019 0zM18.75 10.5h.008v.008h-.008V10.5z" />
+                  </svg>
+                </div>
+                <div className="flex flex-col items-center">
+                  <span className="text-[13px] font-bold text-[#0B2341]">Tirar foto / Anexar</span>
+                  <span className="text-[11px] text-emerald-700 font-medium">Localização GPS capturada na hora</span>
+                </div>
               </button>
             )}
           </div>
 
+          {/* Painel de Localização Automática Capturada via GPS */}
           <div className="flex flex-col gap-1.5">
-            <label htmlFor="endereco-field" className="text-[13px] font-bold text-[#0B2341]">Endereço <span className="text-red-500">*</span></label>
-            <div className="w-full relative">
-              <span className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400">
-                <svg className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" d="M15 10.5a3 3 0 11-6 0 3 3 0 016 0z" />
-                  <path strokeLinecap="round" strokeLinejoin="round" d="M19.5 10.5c0 7.142-7.5 11.25-7.5 11.25S4.5 17.642 4.5 10.5a7.5 7.5 0 1115 0z" />
+            <label className="text-[13px] font-bold text-[#0B2341]">Localização identificada</label>
+
+            {obtendoLocalizacao ? (
+              <div className="w-full bg-slate-50 border border-slate-200 rounded-xl p-3.5 flex items-center gap-3">
+                <svg className="w-5 h-5 text-[#288C4E] animate-spin flex-shrink-0" viewBox="0 0 24 24" fill="none">
+                  <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
+                  <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z"></path>
                 </svg>
-              </span>
-              <input 
-                id="endereco-field"
-                type="text" 
-                value={endereco}
-                onChange={(e) => setEndereco(e.target.value)}
-                placeholder="Digite o endereço completo do local" 
-                aria-required="true"
-                className="w-full h-[50px] border border-gray-200 rounded-xl pl-10 pr-10 text-[15px] focus:outline-none focus:ring-2 focus:ring-[#288C4E] focus:ring-offset-1 focus:border-[#288C4E] transition-colors" 
-                disabled={enviando}
-                required 
-              />
-              <button
-                type="button"
-                onClick={handleObterLocalizacaoAtual}
-                aria-label="Obter localização atual"
-                title="Obter localização atual"
-                disabled={enviando || obtendoLocalizacao}
-                className="absolute right-3 top-1/2 -translate-y-1/2 text-[#288C4E] hover:text-[#1f6d3d] cursor-pointer disabled:opacity-50 p-1 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#288C4E]"
-              >
-                {obtendoLocalizacao ? (
-                  <svg className="w-5 h-5 animate-spin" viewBox="0 0 24 24" fill="none">
-                    <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
-                    <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z"></path>
+                <div className="flex flex-col">
+                  <span className="text-[13px] font-bold text-[#0B2341]">Capturando localização via GPS...</span>
+                  <span className="text-[11px] text-gray-400">Identificando o local da ocorrência</span>
+                </div>
+              </div>
+            ) : endereco ? (
+              <div className="w-full bg-[#F4F9F5] border border-[#E8F3EB] rounded-xl p-3.5 flex items-start justify-between gap-3 shadow-3xs">
+                <div className="flex items-start gap-2.5 min-w-0 flex-1">
+                  <div className="w-8 h-8 rounded-lg bg-emerald-100 text-[#288C4E] flex items-center justify-center flex-shrink-0 mt-0.5">
+                    <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="2.5" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" d="M15 10.5a3 3 0 11-6 0 3 3 0 016 0z" />
+                      <path strokeLinecap="round" strokeLinejoin="round" d="M19.5 10.5c0 7.142-7.5 11.25-7.5 11.25S4.5 17.642 4.5 10.5a7.5 7.5 0 1115 0z" />
+                    </svg>
+                  </div>
+                  <div className="flex flex-col min-w-0 flex-1">
+                    <span className="text-[11px] font-bold text-[#288C4E] uppercase tracking-wider">Capturada automaticamente</span>
+                    <span className="text-[13px] font-semibold text-slate-800 leading-snug mt-0.5 break-words">{endereco}</span>
+                    {latitude && longitude && (
+                      <span className="text-[10px] text-gray-400 mt-0.5 font-mono">Coordenadas: {latitude.toFixed(5)}, {longitude.toFixed(5)}</span>
+                    )}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={handleObterLocalizacaoAutomatica}
+                  title="Atualizar localização GPS"
+                  disabled={obtendoLocalizacao || enviando}
+                  className="text-gray-400 hover:text-[#288C4E] p-1.5 rounded-lg cursor-pointer transition-colors focus:outline-none focus:ring-2 focus:ring-[#288C4E]"
+                >
+                  <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M16.023 9.348h4.992v-.001M2.985 19.644v-4.992m0 0h4.992m-4.993 0l3.181 3.183a8.25 8.25 0 0013.803-3.7M4.031 9.865a8.25 8.25 0 0113.803-3.7l3.181 3.182m0-4.991v4.99" />
                   </svg>
-                ) : (
-                  <svg className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
+                </button>
+              </div>
+            ) : (
+              <div className="w-full bg-slate-50 border border-dashed border-slate-200 rounded-xl p-3 flex items-center gap-3">
+                <div className="w-8 h-8 rounded-lg bg-slate-100 text-slate-400 flex items-center justify-center flex-shrink-0">
+                  <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
                     <path strokeLinecap="round" strokeLinejoin="round" d="M15 10.5a3 3 0 11-6 0 3 3 0 016 0z" />
-                    <path strokeLinecap="round" strokeLinejoin="round" d="M4.514 11.24a8.25 8.25 0 0114.972 0M11.999 3v1.5m0 15V21m6.75-9h1.5m-16.5 0h1.5" />
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M19.5 10.5c0 7.142-7.5 11.25-7.5 11.25S4.5 17.642 4.5 10.5a7.5 7.5 0 1115 0z" />
                   </svg>
-                )}
-              </button>
-            </div>
-            <span className="text-[11px] text-gray-400 px-1 mt-0.5">Informe o endereço completo do local ou ponto de referência.</span>
+                </div>
+                <div className="flex flex-col">
+                  <span className="text-[12px] font-bold text-slate-700">Aguardando foto da ocorrência</span>
+                  <span className="text-[11px] text-gray-400">A localização exata será capturada ao tirar ou anexar a foto.</span>
+                </div>
+              </div>
+            )}
           </div>
 
           <div className="w-full bg-[#F4F9F5] border border-gray-100 rounded-xl p-3 flex gap-3 items-center">
@@ -384,7 +457,7 @@ export default function RegistrarDemanda() {
 
           <button 
             type="submit" 
-            disabled={enviando || enviandoFoto}
+            disabled={enviando || enviandoFoto || obtendoLocalizacao}
             className="w-full bg-[#288C4E] text-white font-bold h-[50px] rounded-xl shadow-sm mt-4 hover:bg-[#1f6d3d] active:bg-[#18532f] focus:outline-none focus:ring-2 focus:ring-[#288C4E] focus:ring-offset-2 transition-all cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed flex items-center justify-center gap-2"
           >
             {enviando ? (

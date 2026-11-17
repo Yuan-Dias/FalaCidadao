@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { postagemService, type Postagem } from '../services/postagemService.js';
 import { formataData } from '../utils/format.js';
+import { AvisoCardSkeleton } from '../components/Skeleton.js';
 
 const GRADIENTES = [
   'from-blue-600 to-sky-400',
@@ -36,6 +37,16 @@ export default function AvisosPrefeitura() {
     carregarAvisos();
   }, [carregarAvisos]);
 
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && selectedPostagem) {
+        setSelectedPostagem(null);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [selectedPostagem]);
+
   return (
     <div className="min-h-screen bg-[#F8FAFC] flex flex-col items-center font-sans antialiased text-slate-800 pb-28">
       <div className="w-full max-w-[360px] flex flex-col flex-1 mx-auto px-4">
@@ -69,12 +80,9 @@ export default function AvisosPrefeitura() {
 
         {/* Lista de Avisos */}
         {carregando ? (
-          <div className="flex flex-col gap-3 py-16 items-center justify-center">
-            <svg className="w-8 h-8 text-[#288C4E] animate-spin" viewBox="0 0 24 24" fill="none">
-              <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
-              <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z"></path>
-            </svg>
-            <span className="text-[13px] text-gray-400">Carregando avisos oficiais...</span>
+          <div className="flex flex-col gap-5 py-2" aria-busy="true" aria-label="Carregando avisos">
+            <AvisoCardSkeleton />
+            <AvisoCardSkeleton />
           </div>
         ) : erro ? (
           <div className="bg-red-50 border border-red-100 rounded-2xl p-6 text-center flex flex-col items-center gap-3">
@@ -82,7 +90,7 @@ export default function AvisosPrefeitura() {
             <button
               type="button"
               onClick={carregarAvisos}
-              className="text-[12px] font-bold text-white bg-red-600 px-4 py-2 rounded-xl hover:bg-red-700 transition-colors cursor-pointer"
+              className="text-[12px] font-bold text-white bg-red-600 px-4 py-2 rounded-xl hover:bg-red-700 focus:outline-none focus:ring-2 focus:ring-red-500 transition-colors cursor-pointer"
             >
               Tentar novamente
             </button>
@@ -94,8 +102,17 @@ export default function AvisosPrefeitura() {
               return (
                 <div 
                   key={post.id || index} 
+                  role="button"
+                  tabIndex={0}
+                  aria-label={`Ver aviso: ${post.titulo}`}
                   onClick={() => setSelectedPostagem(post)}
-                  className="w-full bg-white border border-gray-200 rounded-2xl overflow-hidden shadow-2xs flex flex-col cursor-pointer hover:border-slate-300 transition-all active:scale-[0.99]"
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      setSelectedPostagem(post);
+                    }
+                  }}
+                  className="w-full bg-white border border-gray-200 rounded-2xl overflow-hidden shadow-2xs flex flex-col cursor-pointer hover:border-slate-300 focus:outline-none focus:ring-2 focus:ring-[#288C4E] focus:ring-offset-2 transition-all active:scale-[0.99]"
                 >
                   <div className="w-full py-2.5 bg-gray-50 border-b border-gray-100 px-4 flex items-center justify-between">
                     <span className="text-[14px] font-bold text-[#0B2341] truncate max-w-[200px]">
@@ -169,15 +186,21 @@ export default function AvisosPrefeitura() {
       {/* Modal / Bottom Sheet de Detalhe do Aviso */}
       {selectedPostagem && (
         <div className="fixed inset-0 bg-black/40 backdrop-blur-xs flex items-end justify-center z-50">
-          <div className="bg-white w-full max-w-[360px] rounded-t-3xl p-6 flex flex-col max-h-[85vh] shadow-xl overflow-y-auto overflow-x-hidden">
+          <div 
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="aviso-modal-titulo"
+            className="bg-white w-full max-w-[360px] rounded-t-3xl p-6 flex flex-col max-h-[85vh] shadow-xl overflow-y-auto overflow-x-hidden"
+          >
             <div className="flex items-center justify-between mb-4 sticky top-0 bg-white pb-2 z-10 border-b border-slate-100">
-              <span className="text-[16px] font-extrabold text-[#0B2341] pr-2">
+              <span id="aviso-modal-titulo" className="text-[16px] font-extrabold text-[#0B2341] pr-2">
                 {selectedPostagem.titulo}
               </span>
               <button 
                 type="button"
+                aria-label="Fechar aviso"
                 onClick={() => setSelectedPostagem(null)} 
-                className="w-8 h-8 rounded-full bg-gray-100 flex items-center justify-center text-gray-500 font-bold text-[14px] cursor-pointer hover:bg-gray-200"
+                className="w-8 h-8 rounded-full bg-gray-100 flex items-center justify-center text-gray-500 font-bold text-[14px] cursor-pointer hover:bg-gray-200 focus:outline-none focus:ring-2 focus:ring-[#288C4E]"
               >
                 ✕
               </button>

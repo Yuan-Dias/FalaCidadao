@@ -212,20 +212,24 @@ export default function RegistrarDemanda() {
         <form onSubmit={handleEnviar} className="w-full flex flex-col flex-1 gap-5">
           
           <div className="flex flex-col gap-1.5">
-            <label className="text-[13px] font-bold text-[#0B2341]">CPF <span className="text-red-500">*</span></label>
+            <label htmlFor="cpf-field" className="text-[13px] font-bold text-[#0B2341]">CPF <span className="text-red-500">*</span></label>
             <input 
+              id="cpf-field"
               type="text" 
               value={cpf}
               onChange={handleCpfChange}
               placeholder="000.000.000-00" 
-              className={`w-full h-[50px] border rounded-xl px-4 text-[15px] focus:outline-none transition-colors ${
-                erroCpf ? 'border-red-500 focus:border-red-600' : 'border-gray-200 focus:border-[#288C4E]'
+              aria-required="true"
+              aria-invalid={!!erroCpf}
+              aria-describedby={erroCpf ? "erro-cpf" : undefined}
+              className={`w-full h-[50px] border rounded-xl px-4 text-[15px] focus:outline-none focus:ring-2 focus:ring-[#288C4E] focus:ring-offset-1 transition-colors ${
+                erroCpf ? 'border-red-500 focus:border-red-600 focus:ring-red-400' : 'border-gray-200 focus:border-[#288C4E]'
               }`} 
               disabled={enviando}
               required 
             />
             {erroCpf ? (
-              <span className="text-[12px] text-red-500 px-1 font-medium">{erroCpf}</span>
+              <span id="erro-cpf" role="alert" className="text-[12px] text-red-500 px-1 font-medium">{erroCpf}</span>
             ) : (
               <span className="text-[11px] text-gray-400 flex items-center gap-1.5 px-1 mt-0.5">
                 <svg className="w-3.5 h-3.5 text-gray-400" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
@@ -237,12 +241,14 @@ export default function RegistrarDemanda() {
           </div>
 
           <div className="flex flex-col gap-1.5 relative">
-            <label className="text-[13px] font-bold text-[#0B2341]">Descrição da demanda <span className="text-red-500">*</span></label>
+            <label htmlFor="descricao-field" className="text-[13px] font-bold text-[#0B2341]">Descrição da demanda <span className="text-red-500">*</span></label>
             <textarea 
+              id="descricao-field"
               value={descricao}
               onChange={(e) => setDescricao(e.target.value)}
               placeholder="Descreva aqui o problema ou solicitação de forma detalhada..." 
-              className="w-full h-[120px] border border-gray-200 rounded-xl p-4 text-[15px] focus:outline-none focus:border-[#288C4E] resize-none" 
+              aria-required="true"
+              className="w-full h-[120px] border border-gray-200 rounded-xl p-4 text-[15px] focus:outline-none focus:ring-2 focus:ring-[#288C4E] focus:ring-offset-1 focus:border-[#288C4E] resize-none" 
               maxLength={500} 
               disabled={enviando}
               required 
@@ -321,7 +327,7 @@ export default function RegistrarDemanda() {
           </div>
 
           <div className="flex flex-col gap-1.5">
-            <label className="text-[13px] font-bold text-[#0B2341]">Endereço <span className="text-red-500">*</span></label>
+            <label htmlFor="endereco-field" className="text-[13px] font-bold text-[#0B2341]">Endereço <span className="text-red-500">*</span></label>
             <div className="w-full relative">
               <span className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400">
                 <svg className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
@@ -330,20 +336,23 @@ export default function RegistrarDemanda() {
                 </svg>
               </span>
               <input 
+                id="endereco-field"
                 type="text" 
                 value={endereco}
                 onChange={(e) => setEndereco(e.target.value)}
                 placeholder="Digite o endereço completo do local" 
-                className="w-full h-[50px] border border-gray-200 rounded-xl pl-10 pr-10 text-[15px] focus:outline-none focus:border-[#288C4E] transition-colors" 
+                aria-required="true"
+                className="w-full h-[50px] border border-gray-200 rounded-xl pl-10 pr-10 text-[15px] focus:outline-none focus:ring-2 focus:ring-[#288C4E] focus:ring-offset-1 focus:border-[#288C4E] transition-colors" 
                 disabled={enviando}
                 required 
               />
               <button
                 type="button"
                 onClick={handleObterLocalizacaoAtual}
+                aria-label="Obter localização atual"
                 title="Obter localização atual"
                 disabled={enviando || obtendoLocalizacao}
-                className="absolute right-3 top-1/2 -translate-y-1/2 text-[#288C4E] hover:text-[#1f6d3d] cursor-pointer disabled:opacity-50"
+                className="absolute right-3 top-1/2 -translate-y-1/2 text-[#288C4E] hover:text-[#1f6d3d] cursor-pointer disabled:opacity-50 p-1 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#288C4E]"
               >
                 {obtendoLocalizacao ? (
                   <svg className="w-5 h-5 animate-spin" viewBox="0 0 24 24" fill="none">
@@ -376,7 +385,7 @@ export default function RegistrarDemanda() {
           <button 
             type="submit" 
             disabled={enviando || enviandoFoto}
-            className="w-full bg-[#288C4E] text-white font-bold h-[50px] rounded-xl shadow-sm mt-4 hover:bg-[#1f6d3d] active:bg-[#18532f] transition-all cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed flex items-center justify-center gap-2"
+            className="w-full bg-[#288C4E] text-white font-bold h-[50px] rounded-xl shadow-sm mt-4 hover:bg-[#1f6d3d] active:bg-[#18532f] focus:outline-none focus:ring-2 focus:ring-[#288C4E] focus:ring-offset-2 transition-all cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed flex items-center justify-center gap-2"
           >
             {enviando ? (
               <>

@@ -38,10 +38,10 @@ export default function PrimeiroAcesso() {
             O Fala Cidadão é o canal direto entre você e a prefeitura. Sua participação ajuda a construir uma cidade melhor para todos.
           </p>
 
-          <div className="w-full px-1">
+          <div className="w-full px-1 flex flex-col gap-3">
             <button 
               onClick={() => navigate('/RegistrarDemanda')}
-              className="w-full bg-[#288C4E] hover:bg-[#1f6d3d] text-white font-semibold h-[60px] px-5 rounded-2xl flex items-center justify-between shadow-sm transition-colors cursor-pointer"
+              className="w-full bg-[#288C4E] hover:bg-[#1f6d3d] active:bg-[#18532f] text-white font-semibold h-[60px] px-5 rounded-2xl flex items-center justify-between shadow-sm focus:outline-none focus:ring-2 focus:ring-[#288C4E] focus:ring-offset-2 transition-colors cursor-pointer"
             >
               <div className="flex items-center gap-3">
                 <svg className="w-5 h-5 flex-shrink-0" fill="none" stroke="currentColor" strokeWidth="2.5" viewBox="0 0 24 24">
@@ -50,6 +50,21 @@ export default function PrimeiroAcesso() {
                 <span className="text-[16px]">Registrar demanda</span>
               </div>
               <svg className="w-4 h-4 flex-shrink-0" fill="none" stroke="currentColor" strokeWidth="3" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" d="M8.25 4.5l7.5 7.5-7.5 7.5" />
+              </svg>
+            </button>
+
+            <button 
+              onClick={() => navigate('/AcessarDemanda')}
+              className="w-full bg-white border border-slate-200 text-[#0B2341] hover:bg-slate-50 active:bg-slate-100 font-semibold h-[52px] px-5 rounded-2xl flex items-center justify-between shadow-3xs focus:outline-none focus:ring-2 focus:ring-[#288C4E] focus:ring-offset-2 transition-colors cursor-pointer text-[14px]"
+            >
+              <div className="flex items-center gap-2.5">
+                <svg className="w-5 h-5 text-[#288C4E]" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M19.5 14.25v-2.625a3.375 3.375 0 00-3.375-3.375h-1.5A1.125 1.125 0 0113.5 7.125v-1.5a3.375 3.375 0 00-3.375-3.375H8.25m2.25 0H5.625c-.621 0-1.125.504-1.125 1.125v17.25c0 .621.504 1.125 1.125 1.125h12.75c.621 0 1.125-.504 1.125-1.125V11.25a9 9 0 00-9-9z" />
+                </svg>
+                <span>Acompanhar minhas demandas</span>
+              </div>
+              <svg className="w-4 h-4 flex-shrink-0 text-gray-400" fill="none" stroke="currentColor" strokeWidth="2.5" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" d="M8.25 4.5l7.5 7.5-7.5 7.5" />
               </svg>
             </button>
@@ -75,7 +90,7 @@ export default function PrimeiroAcesso() {
 
           <button 
             onClick={() => navigate('/AvisosPrefeitura')}
-            className="w-full flex items-center justify-between text-[#288C4E] font-bold text-[14px] px-0.5 group cursor-pointer"
+            className="w-full flex items-center justify-between text-[#288C4E] font-bold text-[14px] px-1 py-1 rounded-lg group cursor-pointer focus:outline-none focus:ring-2 focus:ring-[#288C4E]"
           >
             <span className="group-hover:underline">Ver todos os avisos</span>
             <svg className="w-4 h-4 flex-shrink-0 transition-transform group-hover:translate-x-0.5" fill="none" stroke="currentColor" strokeWidth="3" viewBox="0 0 24 24">

@@ -7,8 +7,11 @@ export const salvarDemanda = async (demanda: Demanda): Promise<string> => {
     const batch = db.batch();
 
     // Mantém exatamente a lógica transacional/batch atômica verificada na Fase 0
+    // Na Fase 5 (LGPD), não persistimos o campo cpf em texto plano no Firestore
+    const { cpf, ...demandaParaSalvar } = demanda;
+
     batch.set(docRef, {
-        ...demanda,
+        ...demandaParaSalvar,
         data_atualizacao: demanda.data_atualizacao || demanda.data_criacao
     });
 

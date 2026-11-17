@@ -1,4 +1,4 @@
-import { BrowserRouter, Routes, Route } from 'react-router-dom';
+import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import PrimeiroAcesso from './pages/PrimeiroAcesso.js';
 import RegistrarDemanda from './pages/RegistrarDemanda.js';
 import ConfirmacaoProtocolo from './pages/ConfirmacaoProtocolo.js';
@@ -15,11 +15,25 @@ export default function App() {
       <ToastContainer />
       <Routes>
         <Route path="/" element={<PrimeiroAcesso />} />
+        
+        {/* Rotas oficiais em PascalCase e aliases em minúsculas */}
         <Route path="/RegistrarDemanda" element={<RegistrarDemanda />} />
+        <Route path="/registrar" element={<RegistrarDemanda />} />
+
         <Route path="/ConfirmacaoProtocolo" element={<ConfirmacaoProtocolo />} />
+        <Route path="/confirmacao" element={<ConfirmacaoProtocolo />} />
+
         <Route path="/AcessarDemanda" element={<AcessarDemanda />} />
+        <Route path="/acessar" element={<AcessarDemanda />} />
+
         <Route path="/HomeDemandas" element={<HomeDemandas />} />
+        <Route path="/demandas" element={<HomeDemandas />} />
+
         <Route path="/AvisosPrefeitura" element={<AvisosPrefeitura />} />
+        <Route path="/avisos" element={<AvisosPrefeitura />} />
+
+        {/* Fallback amigável */}
+        <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     </BrowserRouter>
   );

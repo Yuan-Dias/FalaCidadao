@@ -126,6 +126,7 @@ Não repetir senhas, tokens ou credenciais neste relatório. Documentar os resul
 | GB-010 | 15/11/2026 | Passo 2: builds da prefeitura e do cidadão desbloqueados | `npm run build` aprovado nos dois frontends; 69 + 24 testes; navegador: 4 páginas do cidadão e Perfil abertos sem erro de console |
 | GB-011 | 16/11/2026 | Passo 3: troca de senha do gestor (sucesso falso, 401 que deslogava, sessão invalidada após troca) | 78 testes backend e 25 frontend; API real via subagente (11/11); navegador: senha errada, confirmação divergente e rede simulada. Troca real bloqueada pela política de permissões — pendente com o usuário |
 | GB-012 | 16/11/2026 | Correções do passo 3 aprovadas: erro de rede legível no apiFetch, sucesso mesmo sem sessão nova, versão da sessão contra renovação desatualizada | 78 backend / 28 frontend; teste de mutação confirmou que os testes de corrida falham sem a correção; navegador: rede simulada e senha errada |
+| GB-013 | 16/11/2026 | Merge da main (trabalho do Yuan) na branch de revisão; conflito único em ConfirmacaoProtocolo.tsx resolvido com a versão da main | 95 backend / 28 prefeitura / 8 cidadão e 3 builds; navegador após merge: login, Home, Perfil (senha errada, rede fora), Sair, Voltar e URL direta; CPF inválido no cidadão. Troca real de senha executada pelo usuário com sucesso (login posterior com a nova senha) |
 
 ## Registro da parte 2 — login
 
@@ -314,6 +315,14 @@ Aprovado pelo usuário após explicação linha por linha.
 - `Perfil_gestor`: nesse caso exibe "Senha alterada com sucesso! Se for solicitado, entre novamente com a nova senha."
 
 Testes: backend 78/78 (teste de sessão incompleta passou a exigir 200); frontend 28/28 com 3 novos (rede fora na chamada principal; troca de sessão durante renovação; Sair durante renovação). Mutação: removida a checagem de versão, os 2 testes de corrida falharam; código restaurado. Navegador: rede simulada fora na rota de senha → mensagem em português, sessão mantida; senha atual errada → 400, mensagem e permanência no Perfil. Corrida não reproduzível manualmente (milissegundos): coberta pelos testes. Troca real de senha continua pendente com o usuário.
+
+## Registro GB-013 — merge da main
+
+A `main` recebeu 8 commits do Yuan (PRs #1, #2 e #5: cidadão integrado, rate limit, hash/cifra de CPF, captcha, idempotência, `shared/`). Merge em `d7b350d`; conflito apenas em `frontend/cidadao/src/pages/ConfirmacaoProtocolo.tsx` (nós removemos `import React`; a main reescreveu o arquivo e também o removeu) — mantida a versão da main. `authMiddleware.ts` e `errorHandler.ts` mudaram na main e foram integrados automaticamente; o `errorHandler` passou a responder `{ sucesso, codigo, mensagem, erro }`, compatível com as telas (que leem `erro`).
+
+Observações: `backend/package-lock.json` da main não registra `@falacidadao/shared` (o `npm install` acrescenta 9 linhas; não incluído no merge). Variáveis novas `CPF_PEPPER`, `CPF_CIPHER_KEY`, `CAPTCHA_SECRET_KEY`: opcionais em desenvolvimento, obrigatórias em produção. `seed.ts` não reflete mais a senha atual da conta de desenvolvimento (alterada pelo usuário no teste real do passo 3).
+
+Testes: automatizados 95/28/8 e builds. Navegador: login com a senha nova → Home (perfil/dashboard 200); Perfil com senha atual errada → 400 e mensagem, permanece logado; rede simulada fora → mensagem em português; Sair do Sistema → `/login` sem sessão; Voltar → redirecionado a `/login`; URL direta `/relatorios-gestor` → `/login`; cidadão com CPF inválido → mensagem e nenhuma chamada à API. Registro com CPF válido não executado para não gravar demanda real.
 
 ## Próxima parte sugerida — ainda sem implementação
 

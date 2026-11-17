@@ -1,7 +1,7 @@
 import { db } from '../config/firebase.js';
 import type { Cidadao } from '../models/cidadaoModel.js';
 import { gerarCpfHash, normalizarCpf } from '../utils/cpfHash.js';
-import { cifrarCpf } from '../utils/cpfCifra.js';
+import { cifrarCpf, decifrarCpf } from '../utils/cpfCifra.js';
 
 export const buscarPorCpfHash = async (cpfHash: string): Promise<Cidadao | null> => {
     const snapshot = await db
@@ -44,7 +44,12 @@ export const buscarPorCpf = async (cpf: string): Promise<Cidadao | null> => {
 export const buscarCpfPorUuid = async (uuid: string): Promise<string | null> => {
     const doc = await db.collection('cidadaos').doc(uuid).get();
     if (!doc.exists) return null;
-    return doc.data()?.cpf ?? null;
+    const data = doc.data();
+    if (!data) return null;
+    if (data.cpf_cifrado) {
+        return decifrarCpf(data.cpf_cifrado);
+    }
+    return data.cpf ?? null;
 };
 
 export const salvarCidadao = async (
@@ -57,7 +62,6 @@ export const salvarCidadao = async (
     const cifrado = cifrarCpf(limpo);
 
     const dados: any = {
-        cpf: limpo, // Mantido até a Fase 5
         cpf_hash: hash,
         cpf_cifrado: cifrado,
         uuid,

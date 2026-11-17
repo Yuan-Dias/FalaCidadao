@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { demandaService, type DemandaResumo, type DemandaDetalhe } from '../services/demandaService.js';
+import { postagemService, type Postagem } from '../services/postagemService.js';
 import { formataProtocolo, formataData } from '../utils/format.js';
 import { toastService } from '../services/toast.js';
 
@@ -54,6 +55,8 @@ export default function HomeDemandas() {
   const [statusFiltro, setStatusFiltro] = useState<string>('Todos');
   const [isFilterDropdownOpen, setIsFilterDropdownOpen] = useState(false);
   const [isNotificationsOpen, setIsNotificationsOpen] = useState(false);
+  const [avisosMural, setAvisosMural] = useState<Postagem[]>([]);
+  const [carregandoAvisos, setCarregandoAvisos] = useState(false);
 
   const carregarDemandas = useCallback(async (cpfParaConsultar: string) => {
     setCarregando(true);
@@ -76,6 +79,13 @@ export default function HomeDemandas() {
       return;
     }
     carregarDemandas(cpf);
+
+    // Carrega comunicados públicos para o mural
+    setCarregandoAvisos(true);
+    postagemService.listar(5)
+      .then((res) => setAvisosMural(res.postagens))
+      .catch(() => {})
+      .finally(() => setCarregandoAvisos(false));
   }, [cpf, carregarDemandas, navigate]);
 
   const handleAbrirDetalhe = async (resumo: DemandaResumo) => {
@@ -91,12 +101,6 @@ export default function HomeDemandas() {
       setCarregandoDetalhe(null);
     }
   };
-
-  const notificacoesPublicas = [
-    { id: 1, setor: "Infraestrutura", texto: "Manutenção programada na rede de distribuição de água do Centro nesta quarta-feira." },
-    { id: 2, setor: "Trânsito", texto: "Avenida Principal operando em meia pista para obras de recapeamento asfáltico." },
-    { id: 3, setor: "Saúde", texto: "Campanha de vacinação estendida até o próximo sábado em todas as unidades básicas." }
-  ];
 
   const opcoesFiltro = ['Todos', 'Pendente', 'Em análise', 'Em andamento', 'Concluída'];
 
@@ -397,14 +401,42 @@ export default function HomeDemandas() {
             </div>
 
             <div className="flex flex-col gap-5 pr-1">
-              <div className="flex flex-col gap-3">
-                {notificacoesPublicas.map((notif) => (
-                  <div key={notif.id} className="border-l-4 border-amber-500 bg-slate-50 p-4 rounded-r-xl border border-slate-100 flex flex-col gap-1">
-                    <span className="text-[11px] font-bold text-amber-600 uppercase tracking-wider">{notif.setor}</span>
-                    <p className="text-[13px] text-slate-700 font-medium leading-relaxed">{notif.texto}</p>
+              {carregandoAvisos ? (
+                <div className="flex flex-col gap-2 items-center justify-center py-8">
+                  <svg className="w-6 h-6 text-[#288C4E] animate-spin" viewBox="0 0 24 24" fill="none">
+                    <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
+                    <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z"></path>
+                  </svg>
+                  <span className="text-[12px] text-gray-400">Carregando avisos...</span>
+                </div>
+              ) : avisosMural.length > 0 ? (
+                <div className="flex flex-col gap-3">
+                  {avisosMural.map((notif, idx) => (
+                    <div key={notif.id || idx} className="border-l-4 border-emerald-500 bg-slate-50 p-4 rounded-r-xl border border-slate-100 flex flex-col gap-1">
+                      <span className="text-[11px] font-bold text-emerald-700 uppercase tracking-wider">
+                        {notif.titulo}
+                      </span>
+                      <p className="text-[13px] text-slate-700 font-medium leading-relaxed">
+                        {notif.conteudo}
+                      </p>
+                      {notif.data_publicacao && (
+                        <span className="text-[10px] text-gray-400 mt-1">
+                          {formataData(notif.data_publicacao)}
+                        </span>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <div className="flex flex-col gap-3">
+                  <div className="border-l-4 border-slate-300 bg-slate-50 p-4 rounded-r-xl border border-slate-100 flex flex-col gap-1">
+                    <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Mural da Cidade</span>
+                    <p className="text-[13px] text-slate-600 font-medium leading-relaxed">
+                      Nenhum comunicado urgente registrado pela prefeitura no momento.
+                    </p>
                   </div>
-                ))}
-              </div>
+                </div>
+              )}
 
               <button 
                 type="button"

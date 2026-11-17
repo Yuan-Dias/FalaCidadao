@@ -435,7 +435,12 @@ describe('Controllers & Middlewares - Contratos de Validação e Segurança', ()
 
             assert.strictEqual(nextChamado, false);
             assert.strictEqual(res.getStatusCode(), 401);
-            assert.deepStrictEqual(res.getJson(), { erro: 'Token de autenticação não fornecido.' });
+            assert.deepStrictEqual(res.getJson(), {
+                sucesso: false,
+                codigo: 'E_NAO_AUTORIZADO',
+                mensagem: 'Token de autenticação não fornecido.',
+                erro: 'Token de autenticação não fornecido.'
+            });
         });
 
         it('deve retornar 401 se token Bearer for vazio ou malformado', async () => {
@@ -448,7 +453,12 @@ describe('Controllers & Middlewares - Contratos de Validação e Segurança', ()
 
             assert.strictEqual(nextChamado, false);
             assert.strictEqual(res.getStatusCode(), 401);
-            assert.deepStrictEqual(res.getJson(), { erro: 'Token malformado.' });
+            assert.deepStrictEqual(res.getJson(), {
+                sucesso: false,
+                codigo: 'E_NAO_AUTORIZADO',
+                mensagem: 'Token malformado.',
+                erro: 'Token malformado.'
+            });
         });
     });
 
@@ -464,6 +474,8 @@ describe('Controllers & Middlewares - Contratos de Validação e Segurança', ()
             assert.strictEqual(res.getStatusCode(), 422);
             assert.deepStrictEqual(res.getJson(), {
                 sucesso: false,
+                codigo: 'E_REQUISICAO_INVALIDA',
+                mensagem: 'Dados inconsistentes.',
                 erro: 'Dados inconsistentes.'
             });
         });
@@ -479,6 +491,8 @@ describe('Controllers & Middlewares - Contratos de Validação e Segurança', ()
             assert.strictEqual(res.getStatusCode(), 500);
             assert.deepStrictEqual(res.getJson(), {
                 sucesso: false,
+                codigo: 'E_INTERNO',
+                mensagem: 'Falha inesperada',
                 erro: 'Falha inesperada'
             });
         });

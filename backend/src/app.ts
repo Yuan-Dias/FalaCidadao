@@ -10,6 +10,7 @@ import authRoutes from './routes/authRoutes.js';
 import adminRoutes from './routes/adminRoutes.js';
 import postagemRoutes from './routes/postagemRoutes.js';
 import cidadaoRoutes from './routes/cidadaoRoutes.js';
+import cidadaoDemandaRoutes from './routes/cidadaoDemandaRoutes.js';
 import { swaggerSpec } from './swagger.js';
 import { errorHandler } from './middleware/errorHandler.js';
 
@@ -35,6 +36,7 @@ app.use('/api/auth', authRoutes);
 app.use('/api/admin', adminRoutes);
 app.use('/api/postagens', postagemRoutes);
 app.use('/api/cidadaos', cidadaoRoutes);
+app.use('/api/cidadao/demandas', cidadaoDemandaRoutes);
 
 // Middleware de erro
 app.use(errorHandler);

@@ -5,6 +5,7 @@ import { buscarCpfPorUuid } from '../repositories/cidadaoRepository.js';
 import { validarCPF } from '../services/cidadaoService.js';
 import logger from '../utils/logger.js';
 import { AppError } from '../utils/AppError.js';
+import { ERROS } from '@falacidadao/shared';
 
 const obterCpfDaRequisicao = async (req: Request): Promise<string> => {
     const cpfQuery = req.query.cpf;
@@ -17,29 +18,34 @@ const obterCpfDaRequisicao = async (req: Request): Promise<string> => {
     if (typeof uuidQuery === 'string' && uuidQuery.trim() !== '') {
         const cpf = await buscarCpfPorUuid(uuidQuery.trim());
         if (!cpf) {
-            throw new AppError('UUID não encontrado.', 404);
+            throw new AppError('UUID não encontrado.', 404, ERROS.E_CIDADAO_NAO_ENCONTRADO.codigo);
         }
         return cpf;
     }
 
-    throw new AppError('CPF ou UUID são obrigatórios.', 400);
+    throw new AppError('CPF ou UUID são obrigatórios.', 400, ERROS.E_CPF_OBRIGATORIO.codigo);
 };
 
 export const criarDemanda = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
-        const { cpf, descricao, latitude, longitude, fotoUrl } = req.body;
+        const { cpf, descricao, endereco, latitude, longitude, fotoUrl } = req.body;
 
         if (!cpf || !descricao) {
-            throw new AppError('CPF e Descrição são obrigatórios.', 400);
+            throw new AppError('CPF e Descrição são obrigatórios.', 400, 'E_CPF_OBRIGATORIO');
         }
 
         if (!validarCPF(cpf)) {
-            throw new AppError('CPF inválido.', 400);
+            throw new AppError('CPF inválido.', 400, 'E_CPF_INVALIDO');
+        }
+
+        if (!endereco || typeof endereco !== 'string' || endereco.trim() === '') {
+            throw new AppError('Endereço é obrigatório.', 400, 'E_ENDERECO_OBRIGATORIO');
         }
 
         const resultado = await registrarDemanda(
             cpf,
             descricao,
+            endereco.trim(),
             fotoUrl ?? null,
             latitude,
             longitude
@@ -71,7 +77,7 @@ export const buscarDemanda = async (req: Request, res: Response, next: NextFunct
         const demanda = await consultarDemanda(protocolo, cpf);
 
         if (!demanda) {
-            throw new AppError('Demanda não encontrada ou CPF/UUID não confere.', 404);
+            throw new AppError('Demanda não encontrada ou CPF/UUID não confere.', 404, ERROS.E_DEMANDA_NAO_ENCONTRADA.codigo);
         }
 
         res.status(200).json({
@@ -116,7 +122,7 @@ export const obterHistoricoDemanda = async (req: Request, res: Response, next: N
 
         const demandaDoc = await db.collection('demandas').doc(id).get();
         if (!demandaDoc.exists || demandaDoc.data()?.cpf !== cpf) {
-            throw new AppError('Demanda não encontrada.', 404);
+            throw new AppError('Demanda não encontrada.', 404, ERROS.E_DEMANDA_NAO_ENCONTRADA.codigo);
         }
 
         const historicoSnapshot = await db

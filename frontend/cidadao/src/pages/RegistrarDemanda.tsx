@@ -1,14 +1,33 @@
-import React, { useState } from 'react';
+import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { cpfValido } from '../utils/cpf.js';
+import { demandaService } from '../services/demandaService.js';
+import { toastService } from '../services/toast.js';
 
 export default function RegistrarDemanda() {
   const navigate = useNavigate();
   const [cpf, setCpf] = useState('');
   const [descricao, setDescricao] = useState('');
+  const [endereco, setEndereco] = useState('');
+  const [latitude, setLatitude] = useState<number | null>(null);
+  const [longitude, setLongitude] = useState<number | null>(null);
+  const [obtendoLocalizacao, setObtendoLocalizacao] = useState(false);
+  const [enviando, setEnviando] = useState(false);
+  const [erroCpf, setErroCpf] = useState<string | null>(null);
 
   const handleCpfChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     let value = e.target.value.replace(/\D/g, '');
     if (value.length > 11) value = value.slice(0, 11);
+
+    if (value.length === 11) {
+      if (!cpfValido(value)) {
+        setErroCpf('CPF inválido. Verifique os números informados.');
+      } else {
+        setErroCpf(null);
+      }
+    } else {
+      setErroCpf(null);
+    }
 
     if (value.length <= 11) {
       value = value.replace(/(\d{3})(\d)/, '$1.$2');
@@ -18,9 +37,81 @@ export default function RegistrarDemanda() {
     setCpf(value);
   };
 
-  const handleEnviar = (e: React.FormEvent) => {
+  const handleObterLocalizacaoAtual = () => {
+    if (!navigator.geolocation) {
+      toastService.warning('Geolocalização não é suportada pelo seu navegador.');
+      return;
+    }
+
+    setObtendoLocalizacao(true);
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        setLatitude(pos.coords.latitude);
+        setLongitude(pos.coords.longitude);
+        setObtendoLocalizacao(false);
+        toastService.success('Localização aproximada capturada!');
+        if (!endereco) {
+          setEndereco(`Coordenadas: ${pos.coords.latitude.toFixed(5)}, ${pos.coords.longitude.toFixed(5)}`);
+        }
+      },
+      (err) => {
+        setObtendoLocalizacao(false);
+        loggerGeolocError(err);
+      },
+      { timeout: 10000 }
+    );
+  };
+
+  const loggerGeolocError = (err: GeolocationPositionError) => {
+    if (err.code === 1) {
+      toastService.warning('Permissão de localização negada.');
+    } else {
+      toastService.warning('Não foi possível obter a localização atual.');
+    }
+  };
+
+  const handleEnviar = async (e: React.FormEvent) => {
     e.preventDefault();
-    navigate('/ConfirmacaoProtocolo');
+
+    const cpfLimpo = cpf.replace(/\D/g, '');
+    if (!cpfValido(cpfLimpo)) {
+      setErroCpf('Informe um CPF válido para prosseguir.');
+      toastService.error('CPF inválido. Verifique os dígitos informados.');
+      return;
+    }
+
+    if (!descricao.trim()) {
+      toastService.warning('Descreva o problema ou solicitação.');
+      return;
+    }
+
+    if (!endereco.trim()) {
+      toastService.warning('Informe o endereço da demanda.');
+      return;
+    }
+
+    setEnviando(true);
+
+    try {
+      const res = await demandaService.criar({
+        cpf: cpfLimpo,
+        descricao: descricao.trim(),
+        endereco: endereco.trim(),
+        latitude,
+        longitude,
+      });
+
+      toastService.success('Demanda registrada com sucesso!');
+      navigate('/ConfirmacaoProtocolo', {
+        state: {
+          protocolo: res.protocolo,
+          demanda: res.dados,
+        },
+      });
+    } catch (error: any) {
+      // api.ts interceptor já dispara toast, aqui garantimos desbloqueio do botão
+      setEnviando(false);
+    }
   };
 
   return (
@@ -29,7 +120,12 @@ export default function RegistrarDemanda() {
         
         {/* Header com botão de voltar */}
         <div className="w-full flex items-center mb-6 py-2">
-          <button onClick={() => navigate(-1)} className="text-slate-800 p-1 -ml-1 cursor-pointer">
+          <button 
+            type="button"
+            onClick={() => navigate(-1)} 
+            className="text-slate-800 p-1 -ml-1 cursor-pointer hover:bg-gray-100 rounded-lg transition-colors"
+            disabled={enviando}
+          >
             <svg className="w-6 h-6" fill="none" stroke="currentColor" strokeWidth="2.5" viewBox="0 0 24 24">
               <path strokeLinecap="round" strokeLinejoin="round" d="M10.5 19.5L3 12m0 0l7.5-7.5M3 12h18" />
             </svg>
@@ -60,15 +156,22 @@ export default function RegistrarDemanda() {
               value={cpf}
               onChange={handleCpfChange}
               placeholder="000.000.000-00" 
-              className="w-full h-[50px] border border-gray-200 rounded-xl px-4 text-[15px] focus:outline-none focus:border-[#288C4E]" 
+              className={`w-full h-[50px] border rounded-xl px-4 text-[15px] focus:outline-none transition-colors ${
+                erroCpf ? 'border-red-500 focus:border-red-600' : 'border-gray-200 focus:border-[#288C4E]'
+              }`} 
+              disabled={enviando}
               required 
             />
-            <span className="text-[11px] text-gray-400 flex items-center gap-1.5 px-1 mt-0.5">
-              <svg className="w-3.5 h-3.5 text-gray-400" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" d="M9 12.75L11.25 15 15 9.75m-3-7.036A11.959 11.959 0 013.598 6 11.99 11.99 0 003 9.749c0 5.592 3.824 10.29 9 11.623 5.176-1.332 9-6.03 9-11.622 0-1.31-.21-2.571-.598-3.751h-.152c-3.196 0-6.1-1.248-8.25-3.285z" />
-              </svg>
-              Seu CPF é utilizado apenas para identificar e acompanhar sua demanda.
-            </span>
+            {erroCpf ? (
+              <span className="text-[12px] text-red-500 px-1 font-medium">{erroCpf}</span>
+            ) : (
+              <span className="text-[11px] text-gray-400 flex items-center gap-1.5 px-1 mt-0.5">
+                <svg className="w-3.5 h-3.5 text-gray-400" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M9 12.75L11.25 15 15 9.75m-3-7.036A11.959 11.959 0 013.598 6 11.99 11.99 0 003 9.749c0 5.592 3.824 10.29 9 11.623 5.176-1.332 9-6.03 9-11.622 0-1.31-.21-2.571-.598-3.751h-.152c-3.196 0-6.1-1.248-8.25-3.285z" />
+                </svg>
+                Seu CPF é utilizado apenas para identificar e acompanhar sua demanda.
+              </span>
+            )}
           </div>
 
           <div className="flex flex-col gap-1.5 relative">
@@ -79,6 +182,7 @@ export default function RegistrarDemanda() {
               placeholder="Descreva aqui o problema ou solicitação de forma detalhada..." 
               className="w-full h-[120px] border border-gray-200 rounded-xl p-4 text-[15px] focus:outline-none focus:border-[#288C4E] resize-none" 
               maxLength={500} 
+              disabled={enviando}
               required 
             />
             <span className="absolute bottom-2 right-3 text-[11px] text-gray-400">{descricao.length}/500</span>
@@ -87,7 +191,11 @@ export default function RegistrarDemanda() {
           <div className="flex flex-col gap-1.5">
             <label className="text-[13px] font-bold text-[#0B2341]">Foto <span className="text-gray-400 font-normal">(opcional)</span></label>
             <p className="text-gray-400 text-[12px] -mt-1">Envie fotos que ajudem a entender melhor o problema.</p>
-            <button type="button" className="w-full h-[85px] border-2 border-dashed border-gray-200 bg-white rounded-xl flex flex-col items-center justify-center gap-1.5 text-slate-700 hover:bg-slate-50 transition-colors">
+            <button 
+              type="button" 
+              className="w-full h-[85px] border-2 border-dashed border-gray-200 bg-white rounded-xl flex flex-col items-center justify-center gap-1.5 text-slate-700 hover:bg-slate-50 transition-colors cursor-pointer"
+              disabled={enviando}
+            >
               <svg className="w-6 h-6 text-[#288C4E]" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" d="M6.827 6.175A2.31 2.31 0 015.186 7.23c-.38.054-.757.112-1.134.175C2.999 7.58 2.25 8.507 2.25 9.574V18a2.25 2.25 0 002.25 2.25h15A2.25 2.25 0 0021.75 18V9.574c0-1.067-.75-1.994-1.802-2.169a47.865 47.865 0 00-1.134-.175 2.31 2.31 0 01-1.64-1.055l-.822-1.316a2.192 2.192 0 00-1.736-1.039 48.774 48.774 0 00-5.232 0 2.192 2.192 0 00-1.736 1.039l-.821 1.316z" />
                 <path strokeLinecap="round" strokeLinejoin="round" d="M16.5 12.75a4.5 4.5 0 11-9 0 4.5 4.5 0 019 0zM18.75 10.5h.008v.008h-.008V10.5z" />
@@ -106,13 +214,34 @@ export default function RegistrarDemanda() {
                   <path strokeLinecap="round" strokeLinejoin="round" d="M19.5 10.5c0 7.142-7.5 11.25-7.5 11.25S4.5 17.642 4.5 10.5a7.5 7.5 0 1115 0z" />
                 </svg>
               </span>
-              <input type="text" placeholder="Digite o endereço do local" className="w-full h-[50px] border border-gray-200 rounded-xl pl-10 pr-10 text-[15px] focus:outline-none focus:border-[#288C4E]" required />
-              <span className="absolute right-3 top-1/2 -translate-y-1/2 text-[#288C4E] cursor-pointer">
-                <svg className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" d="M15 10.5a3 3 0 11-6 0 3 3 0 016 0z" />
-                  <path strokeLinecap="round" strokeLinejoin="round" d="M4.514 11.24a8.25 8.25 0 0114.972 0M11.999 3v1.5m0 15V21m6.75-9h1.5m-16.5 0h1.5" />
-                </svg>
-              </span>
+              <input 
+                type="text" 
+                value={endereco}
+                onChange={(e) => setEndereco(e.target.value)}
+                placeholder="Digite o endereço completo do local" 
+                className="w-full h-[50px] border border-gray-200 rounded-xl pl-10 pr-10 text-[15px] focus:outline-none focus:border-[#288C4E] transition-colors" 
+                disabled={enviando}
+                required 
+              />
+              <button
+                type="button"
+                onClick={handleObterLocalizacaoAtual}
+                title="Obter localização atual"
+                disabled={enviando || obtendoLocalizacao}
+                className="absolute right-3 top-1/2 -translate-y-1/2 text-[#288C4E] hover:text-[#1f6d3d] cursor-pointer disabled:opacity-50"
+              >
+                {obtendoLocalizacao ? (
+                  <svg className="w-5 h-5 animate-spin" viewBox="0 0 24 24" fill="none">
+                    <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
+                    <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z"></path>
+                  </svg>
+                ) : (
+                  <svg className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M15 10.5a3 3 0 11-6 0 3 3 0 016 0z" />
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M4.514 11.24a8.25 8.25 0 0114.972 0M11.999 3v1.5m0 15V21m6.75-9h1.5m-16.5 0h1.5" />
+                  </svg>
+                )}
+              </button>
             </div>
             <span className="text-[11px] text-gray-400 px-1 mt-0.5">Informe o endereço completo do local ou ponto de referência.</span>
           </div>
@@ -129,8 +258,22 @@ export default function RegistrarDemanda() {
             </div>
           </div>
 
-          <button type="submit" className="w-full bg-[#288C4E] text-white font-bold h-[50px] rounded-xl shadow-sm mt-4 hover:bg-[#1f6d3d] transition-colors cursor-pointer">
-            Enviar demanda
+          <button 
+            type="submit" 
+            disabled={enviando}
+            className="w-full bg-[#288C4E] text-white font-bold h-[50px] rounded-xl shadow-sm mt-4 hover:bg-[#1f6d3d] active:bg-[#18532f] transition-all cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed flex items-center justify-center gap-2"
+          >
+            {enviando ? (
+              <>
+                <svg className="w-5 h-5 animate-spin" viewBox="0 0 24 24" fill="none">
+                  <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
+                  <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z"></path>
+                </svg>
+                <span>Enviando demanda...</span>
+              </>
+            ) : (
+              <span>Enviar demanda</span>
+            )}
           </button>
 
         </form>

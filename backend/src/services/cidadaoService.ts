@@ -37,7 +37,8 @@ export const validarCPF = (cpf: string): boolean => {
 };
 
 export const registrarOuRecuperarCidadao = async (
-    cpf: string
+    cpf: string,
+    nome?: string
 ): Promise<{ uuid: string; jaCadastrado: boolean }> => {
     const apenasNumeros = cpf.replace(/\D/g, '');
 
@@ -47,7 +48,7 @@ export const registrarOuRecuperarCidadao = async (
     }
 
     const uuid = randomUUID();
-    await salvarCidadao(uuid, apenasNumeros);
+    await salvarCidadao(uuid, apenasNumeros, nome);
 
     return { uuid, jaCadastrado: false };
 };

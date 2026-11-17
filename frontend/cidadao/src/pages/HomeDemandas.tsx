@@ -79,7 +79,8 @@ export default function HomeDemandas() {
       const lista = await demandaService.consultarPorCpf(cpfParaConsultar);
       setDemandas(lista);
     } catch (e: any) {
-      setErro('Não foi possível carregar as demandas. Tente novamente.');
+      const msg = e.response?.data?.mensagem || e.message || 'Não foi possível carregar as demandas. Tente novamente.';
+      setErro(msg);
     } finally {
       setCarregando(false);
     }

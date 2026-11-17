@@ -5,6 +5,7 @@ import { validarCPF } from '../services/cidadaoService.js';
 import { gerarCpfHash, normalizarCpf } from '../utils/cpfHash.js';
 import {
     listarPorCpfHash,
+    listarPorCpf,
     buscarPorProtocoloECpfHash,
     buscarPorProtocoloECpf
 } from '../repositories/demandaRepository.js';
@@ -44,7 +45,12 @@ export const consultarDemandasResumo = async (
         const cpfLimpo = normalizarCpf(cpf);
         const cpfHash = gerarCpfHash(cpfLimpo);
 
-        const demandas = await listarPorCpfHash(cpfHash);
+        let demandas = await listarPorCpfHash(cpfHash);
+
+        // Fallback resiliente: se não encontrou por hash, tenta buscar por cpf plaintext para dados legados
+        if (demandas.length === 0) {
+            demandas = await listarPorCpf(cpfLimpo);
+        }
 
         const resumo = demandas.map((d) => {
             const desc = d.descricao || '';

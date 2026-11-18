@@ -7,6 +7,8 @@
   "main": "dist/server.js",
   "scripts": {
     "dev": "tsx watch src/server.ts",
+    "dev:emulator": "tsx watch --env-file=.env.emulator src/server.ts",
+    "emulator": "npx firebase-tools emulators:start --only firestore,auth --project demo-falacidadao",
     "build": "tsc",
     "test": "tsx --test test/**/*.test.ts",
     "deploy:indexes": "firebase deploy --only firestore:indexes",

@@ -1,6 +1,7 @@
 import { initializeApp, cert, getApps, getApp } from 'firebase-admin/app';
 import { getFirestore } from 'firebase-admin/firestore';
 import { getAuth } from 'firebase-admin/auth';
+import net from 'node:net';
 import dotenv from 'dotenv';
 import logger from '../utils/logger.js';
 
@@ -69,5 +70,48 @@ if (!getApps().length) {
 const app = getApp();
 const db = getFirestore(app);
 const auth = getAuth(app);
+
+/**
+ * Verifica a conectividade com o Firestore Emulator antes de permitir a subida do servidor.
+ * Se o emulador estiver indisponível, falha imediatamente impedindo qualquer operação.
+ */
+export const verificarConexaoFirebase = async (): Promise<void> => {
+    if (!isEmulatorMode) return;
+
+    const hostPort = process.env.FIRESTORE_EMULATOR_HOST || '127.0.0.1:8080';
+    const [host, portStr] = hostPort.split(':');
+    const port = parseInt(portStr || '8080', 10);
+
+    return new Promise((resolve, reject) => {
+        const socket = new net.Socket();
+        socket.setTimeout(2500);
+
+        socket.on('connect', () => {
+            socket.destroy();
+            logger.info(`[FIREBASE] Conexão com Firestore Emulator verificada com sucesso em ${host}:${port}`);
+            resolve();
+        });
+
+        socket.on('timeout', () => {
+            socket.destroy();
+            reject(
+                new Error(
+                    `[FIREBASE EMULATOR ERROR] Timeout ao conectar ao Firestore Emulator em ${host}:${port}. O emulador está ativo?`
+                )
+            );
+        });
+
+        socket.on('error', (err) => {
+            socket.destroy();
+            reject(
+                new Error(
+                    `[FIREBASE EMULATOR ERROR] Não foi possível conectar ao Firestore Emulator em ${host}:${port} (${err.message}). Inicie o emulador antes de subir o backend.`
+                )
+            );
+        });
+
+        socket.connect(port, host);
+    });
+};
 
 export { db, auth, isEmulatorMode };

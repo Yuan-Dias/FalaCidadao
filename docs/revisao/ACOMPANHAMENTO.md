@@ -130,6 +130,7 @@ Não repetir senhas, tokens ou credenciais neste relatório. Documentar os resul
 | GB-014 | 17/11/2026 | P4: acesso administrativo fail-closed (tipo vazio/desconhecido e secretaria sem setor recusados), regra única podeAcessarSetor, filtros por setor para todo não-gestor, nome no perfil | 104 backend / 28 prefeitura; mutação confirmou os testes; navegador como gestor: 5 telas, perfil com nome, detalhe e histórico 200. Encontrado: lista filtrada por setor dá 500 por índice Firestore ausente (P8) e expõe a mensagem interna (P5) |
 | GB-015 | 17/11/2026 | P8: índices compostos do Firestore declarados e publicados (firebase.json/.firebaserc criados) | Deploy pelo usuário logado; 7 índices READY; 8 consultas admin (lista e dashboard com setor/status/período) passaram de 500 para 200. Tela de Demandas sem 500, porém ainda mockada (P11) |
 | GB-016 | 17/11/2026 | Merge da main (21 commits do Yuan) e liberação da origem do painel (5174) no CORS estrito; variáveis novas documentadas no .env.example | 107 backend / 28 prefeitura / 18 cidadão e 3 builds; índice cpf_hash publicado; CORS: 5174 e 5173 aceitas, origem desconhecida barrada; navegador: login e 5 telas com todas as chamadas 200 |
+| GB-017 | 18/11/2026 | P5: errorHandler sem vazamento de mensagens internas, validação do corpo no login/recuperar-senha, 429 para bloqueio do Firebase, limitadorIp em /login e /recuperar-senha, e-mail fora do log | 116 backend / 29 prefeitura / 18 cidadão; mutação confirmou os testes; Haiku (revisão) e Sonnet (API real) sem regressão no P5; navegador: senha errada 401 e login normal 200 |
 
 ## Registro da parte 2 — login
 
@@ -362,6 +363,24 @@ Correção (autorizada pelo usuário após conversa com o Yuan): lista padrão i
 Testes: backend 107/107, prefeitura 28/28, cidadão 18/18, três builds. HTTP: origem 5174 e 5173 chegam ao controller (400 por corpo vazio); `http://site-malicioso.test` barrada. Navegador: login e as 5 telas, todas as chamadas 200; os 500 no histórico do console são anteriores aos índices ficarem prontos. Observação para o Yuan: origem recusada responde 500 (erro do callback de CORS), o esperado seria 403.
 
 Lembrete: as telas de Demandas, Postagens, Relatórios, Perfil e partes da Home continuam com dados mockados (P9–P15).
+
+## Registro GB-017 — P5: mensagens de erro e proteção do login
+
+Reproduzido antes: login/recuperar sem JSON → 500 "Cannot destructure property 'email' of 'req.body'…"; JSON malformado → "Unexpected end of JSON input"; e-mail numérico chegava ao Firebase; 35 logins seguidos sem freio; erro do Firestore com link do console chegava ao navegador (GB-014).
+
+Alterações: `errorHandler` — só `AppError` expõe a mensagem; demais erros respondem "Erro interno do servidor." (≥500) ou "Requisição inválida." (4xx); `detalhes` só de `AppError`; log mantém `err.message`. `authController.login` — `req.body ?? {}`, e-mail/senha precisam ser texto não vazio (400 sem chamar o Firebase); `TOO_MANY_ATTEMPTS` → 429. `recuperarSenha` — `req.body ?? {}`; e-mail removido do log. `authRoutes` — `limitadorIp` (30/min por IP, do Yuan) em `/login` e `/recuperar-senha`, não em `/renovar`; Swagger com 429. `authService` (prefeitura) — mensagem para 429.
+
+Testes: backend 116/116 (`authSeguranca.test.ts` e errorHandler atualizado — o teste antigo exigia o vazamento), prefeitura 29/29, cidadão 18/18, build. Mutação: reverter a mensagem do errorHandler ou tirar o limitador do `/login` faz testes falharem.
+
+Subagentes: Sonnet (API real, só e-mails inexistentes): corpos inválidos → 400 sem texto interno; JSON de 2 MB → 413 genérico; sem token/token inválido → 401; `X-Forwarded-For` forjado não contorna o limite; 429 com Retry-After após 30/min; `/renovar` não limitado; contador zerado ao final. Observado: o Firebase devolveu `TOO_MANY_ATTEMPTS` também para e-mail inexistente após tentativas acumuladas — o 429 não indica que a conta existe. Navegador (Opus): senha errada → "Credenciais inválidas"; login correto → Home.
+
+Achados fora do P5 (Haiku, conferidos no código), para decisão/Yuan:
+- Alta — `captchaGuard` aceita o token fixo `valid-test-captcha-token` em qualquer ambiente e desliga sem `CAPTCHA_SECRET_KEY`.
+- Alta — upload lê o multipart inteiro na memória (`webReq.formData()`) antes de checar 10 MB.
+- Alta (deploy) — sem `trust proxy`, atrás de proxy todos dividem o mesmo contador de 30/min; definir com o número real de proxies (não `true`).
+- Média — limite por IP contornável com IPv6 /64 e não compartilhado entre instâncias.
+- Média — `/recuperar-senha` responde 429 em `TOO_MANY_ATTEMPTS_TRY_LATER` (comportamento anterior).
+- Baixa — `AppError` 500 "Configuração da API Key não encontrada." chega ao cliente; CORS recusado responde 500 (deveria ser 403); `authMiddleware` transforma falha do Firestore em 401 (desloga); fetch do login sem timeout.
 
 ## Próxima parte sugerida — ainda sem implementação
 

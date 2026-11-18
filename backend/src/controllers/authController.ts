@@ -5,8 +5,8 @@ import { renovarSessaoFirebase, validarCredenciaisSessao } from '../services/ses
 
 export const login = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
-        const { email, senha } = req.body;
-        if (!email || !senha) {
+        const { email, senha } = req.body ?? {};
+        if (typeof email !== 'string' || !email.trim() || typeof senha !== 'string' || !senha) {
             throw new AppError('E-mail e senha são obrigatórios.', 400);
         }
 
@@ -26,6 +26,9 @@ export const login = async (req: Request, res: Response, next: NextFunction): Pr
 
         const data = await response.json();
         if (data.error) {
+            if (String(data.error.message ?? '').startsWith('TOO_MANY_ATTEMPTS')) {
+                throw new AppError('Muitas tentativas. Aguarde alguns minutos e tente novamente.', 429);
+            }
             throw new AppError('Credenciais inválidas.', 401);
         }
 
@@ -64,7 +67,7 @@ export const renovarSessao = async (
 
 export const recuperarSenha = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
-        const { email } = req.body;
+        const { email } = req.body ?? {};
         if (!email || typeof email !== 'string' || !email.includes('@')) {
             throw new AppError('E-mail válido é obrigatório.', 400);
         }
@@ -92,7 +95,7 @@ export const recuperarSenha = async (req: Request, res: Response, next: NextFunc
             } else if (data.error.message === 'TOO_MANY_ATTEMPTS_TRY_LATER') {
                 throw new AppError('Muitas tentativas de recuperação. Tente novamente mais tarde.', 429);
             } else {
-                logger.warn(`Aviso na recuperação de senha para ${email}: ${data.error.message}`);
+                logger.warn(`Aviso na recuperação de senha: ${data.error.message}`);
             }
         }
 

@@ -480,8 +480,8 @@ describe('Controllers & Middlewares - Contratos de Validação e Segurança', ()
             });
         });
 
-        it('deve usar 500 por padrão para erros não tratados', () => {
-            const erro = new Error('Falha inesperada');
+        it('deve usar 500 e mensagem genérica para erros não tratados (sem vazar detalhes internos)', () => {
+            const erro = new Error('9 FAILED_PRECONDITION: The query requires an index. https://console.firebase.google.com/...');
             const req = { method: 'GET', originalUrl: '/api/teste' } as Request;
             const res = createMockRes();
             const next: NextFunction = () => {};
@@ -492,8 +492,26 @@ describe('Controllers & Middlewares - Contratos de Validação e Segurança', ()
             assert.deepStrictEqual(res.getJson(), {
                 sucesso: false,
                 codigo: 'E_INTERNO',
-                mensagem: 'Falha inesperada',
-                erro: 'Falha inesperada'
+                mensagem: 'Erro interno do servidor.',
+                erro: 'Erro interno do servidor.'
+            });
+        });
+
+        it('erro 4xx não tratado (ex.: JSON malformado) responde "Requisição inválida." e não repassa detalhes', () => {
+            const erro: any = new SyntaxError('Unexpected end of JSON input');
+            erro.statusCode = 400;
+            erro.detalhes = { interno: true };
+            const req = { method: 'POST', originalUrl: '/api/teste' } as Request;
+            const res = createMockRes();
+
+            errorHandler(erro, req, res, () => {});
+
+            assert.strictEqual(res.getStatusCode(), 400);
+            assert.deepStrictEqual(res.getJson(), {
+                sucesso: false,
+                codigo: 'E_REQUISICAO_INVALIDA',
+                mensagem: 'Requisição inválida.',
+                erro: 'Requisição inválida.'
             });
         });
     });

@@ -55,6 +55,12 @@ describe('Login real da prefeitura', () => {
     assert.equal(servidor.chamadas.length, 1);
   });
 
+  it('informa limite de tentativas (429) em vez de erro genérico', async () => {
+    const servidor = criarServidorDeTeste(json({ sucesso: false, erro: 'Muitas tentativas.' }, 429));
+    await assert.rejects(autenticarPrefeitura('gestor@exemplo.gov.br', 'x', servidor.request), /Muitas tentativas/);
+    assert.equal(servidor.chamadas.length, 1);
+  });
+
   it('não gera token fictício quando a API está indisponível, inclusive com as antigas credenciais de demonstração', async () => {
     const servidor = criarServidorDeTeste(new TypeError('Failed to fetch'));
     await assert.rejects(autenticarPrefeitura('user@example.com', 'string', servidor.request), /Não foi possível conectar/);

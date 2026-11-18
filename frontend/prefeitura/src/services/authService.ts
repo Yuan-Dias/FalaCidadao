@@ -39,6 +39,9 @@ export const autenticarPrefeitura = async (
     if (loginResponse.status === 400) {
       throw new Error('Verifique o preenchimento do e-mail e da senha.');
     }
+    if (loginResponse.status === 429) {
+      throw new Error('Muitas tentativas. Aguarde alguns minutos e tente novamente.');
+    }
     throw new Error('Não foi possível realizar o login. Tente novamente mais tarde.');
   }
 

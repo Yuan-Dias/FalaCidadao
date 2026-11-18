@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { login, recuperarSenha, renovarSessao } from '../controllers/authController.js';
+import { limitadorIp } from '../middleware/rateLimiter.js';
 
 const router = Router();
 
@@ -55,12 +56,14 @@ const router = Router();
  *         description: E-mail ou senha ausentes
  *       401:
  *         description: Credenciais inválidas
+ *       429:
+ *         description: Limite de tentativas por IP (30/min) ou conta bloqueada temporariamente pelo provedor
  *       500:
  *         description: Configuração ausente ou falha interna
  *       502:
  *         description: Credenciais de sessão incompletas ou inválidas na resposta do provedor
  */
-router.post('/login', login);
+router.post('/login', limitadorIp, login);
 
 /**
  * @swagger
@@ -135,7 +138,9 @@ router.post('/renovar', renovarSessao);
  *         description: Instruções enviadas (resposta genérica para prevenir enumeração)
  *       400:
  *         description: E-mail inválido ou não informado
+ *       429:
+ *         description: Limite de tentativas por IP (30/min) ou do provedor
  */
-router.post('/recuperar-senha', recuperarSenha);
+router.post('/recuperar-senha', limitadorIp, recuperarSenha);
 
 export default router;

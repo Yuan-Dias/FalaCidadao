@@ -13,20 +13,22 @@ const lerJson = async (response: Response): Promise<JsonObject> => {
   return data;
 };
 
+const ERRO_CONEXAO = 'Não foi possível conectar ao servidor. Verifique sua conexão e tente novamente.';
+
+const enviar = async (request: typeof fetch, url: string, options: RequestInit): Promise<Response> => {
+  try {
+    return await request(url, options);
+  } catch {
+    throw new Error(ERRO_CONEXAO);
+  }
+};
+
 export const autenticarPrefeitura = async (
   email: string,
   senha: string,
   request: typeof fetch = fetch,
 ): Promise<Sessao> => {
-  const enviar = async (url: string, options: RequestInit): Promise<Response> => {
-    try {
-      return await request(url, options);
-    } catch {
-      throw new Error('Não foi possível conectar ao servidor. Verifique sua conexão e tente novamente.');
-    }
-  };
-
-  const loginResponse = await enviar('/api/auth/login', {
+  const loginResponse = await enviar(request, '/api/auth/login', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ email: email.trim(), senha }),
@@ -51,7 +53,7 @@ export const autenticarPrefeitura = async (
     throw new Error('O servidor não confirmou a autenticação. Tente novamente mais tarde.');
   }
 
-  const perfilResponse = await enviar('/api/admin/perfil', {
+  const perfilResponse = await enviar(request, '/api/admin/perfil', {
     method: 'GET',
     headers: { Authorization: `Bearer ${sessao.token}` },
   });
@@ -76,4 +78,22 @@ export const autenticarPrefeitura = async (
   }
 
   return sessao;
+};
+
+/** Pede o e-mail de redefinição. Devolve a mensagem genérica do backend (não revela se a conta existe). */
+export const solicitarRecuperacaoSenha = async (
+  email: string,
+  request: typeof fetch = fetch,
+): Promise<string> => {
+  const response = await enviar(request, '/api/auth/recuperar-senha', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email: email.trim() }),
+  });
+  const corpo = await lerJson(response).catch((): JsonObject => ({}));
+
+  if (response.ok && corpo.sucesso === true && typeof corpo.mensagem === 'string') return corpo.mensagem;
+  if (response.status === 400) throw new Error('Informe um e-mail válido.');
+  if (response.status === 429) throw new Error('Muitas tentativas. Aguarde alguns minutos e tente novamente.');
+  throw new Error('Não foi possível enviar a solicitação. Tente novamente mais tarde.');
 };

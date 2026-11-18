@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { autenticarPrefeitura } from '../src/services/authService.ts';
+import { autenticarPrefeitura, solicitarRecuperacaoSenha } from '../src/services/authService.ts';
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), {
   status,
@@ -114,5 +114,51 @@ describe('Login real da prefeitura', () => {
     const servidor = criarServidorDeTeste(json({ sucesso: false, erro: 'Erro interno.' }, 500));
     await assert.rejects(autenticarPrefeitura('gestor@exemplo.gov.br', 'senha', servidor.request), /Não foi possível realizar o login/);
     assert.equal(servidor.chamadas.length, 1);
+  });
+});
+
+describe('Recuperar senha da prefeitura', () => {
+  const GENERICA = 'Se o e-mail estiver cadastrado, as instruções para redefinição de senha foram enviadas.';
+
+  it('200: devolve a frase genérica do backend e envia o e-mail aparado', async () => {
+    const servidor = criarServidorDeTeste(json({ sucesso: true, mensagem: GENERICA }));
+    assert.equal(await solicitarRecuperacaoSenha('  gestor@exemplo.gov.br ', servidor.request), GENERICA);
+    assert.deepEqual(servidor.chamadas, [{
+      url: '/api/auth/recuperar-senha',
+      options: {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: 'gestor@exemplo.gov.br' }),
+      },
+    }]);
+  });
+
+  it('400: pede um e-mail válido', async () => {
+    const servidor = criarServidorDeTeste(json({ sucesso: false, erro: 'E-mail válido é obrigatório.' }, 400));
+    await assert.rejects(solicitarRecuperacaoSenha('x', servidor.request), /Informe um e-mail válido/);
+  });
+
+  it('429: pede para aguardar', async () => {
+    const servidor = criarServidorDeTeste(json({ sucesso: false, erro: 'Muitas tentativas.' }, 429));
+    await assert.rejects(solicitarRecuperacaoSenha('a@x.gov.br', servidor.request), /Aguarde alguns minutos/);
+  });
+
+  it('500: mensagem genérica, nunca "não encontrado"', async () => {
+    const servidor = criarServidorDeTeste(json({ sucesso: false, erro: 'Erro interno do servidor.' }, 500));
+    await assert.rejects(solicitarRecuperacaoSenha('a@x.gov.br', servidor.request), (erro: Error) => {
+      assert.match(erro.message, /Não foi possível enviar a solicitação/);
+      assert.doesNotMatch(erro.message, /não encontrado/i);
+      return true;
+    });
+  });
+
+  it('rede fora: erro de conexão, nunca sucesso', async () => {
+    const servidor = criarServidorDeTeste(new TypeError('Failed to fetch'));
+    await assert.rejects(solicitarRecuperacaoSenha('a@x.gov.br', servidor.request), /Não foi possível conectar/);
+  });
+
+  it('200 sem sucesso: true (resposta estranha) não vira sucesso', async () => {
+    const servidor = criarServidorDeTeste(new Response('<html></html>', { status: 200 }));
+    await assert.rejects(solicitarRecuperacaoSenha('a@x.gov.br', servidor.request), /Não foi possível enviar/);
   });
 });

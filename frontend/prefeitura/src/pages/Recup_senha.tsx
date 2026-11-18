@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { solicitarRecuperacaoSenha } from '../services/authService';
 
 import fundoLogin from '../assets/fundo_login.png';
 import logoImg from '../assets/logo.png';
@@ -27,27 +28,15 @@ export default function RecuperarSenha() {
 
   const handleRecuperarSenha = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (loading) return;
     setErro('');
     setMensagemSucesso('');
     setLoading(true);
 
     try {
-      const response = await fetch('/api/auth/recuperar-senha', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({ email }),
-      });
-
-      if (response.ok) {
-        setMensagemSucesso('E-mail de redefinição enviado com sucesso!');
-      } else {
-        setErro('E-mail não encontrado ou erro no servidor. Tente novamente.');
-      }
+      setMensagemSucesso(await solicitarRecuperacaoSenha(email));
     } catch (error) {
-      console.error('Erro na conexão:', error);
-      setMensagemSucesso('Solicitação enviada! Verifique sua caixa de entrada.');
+      setErro(error instanceof Error ? error.message : 'Não foi possível enviar a solicitação. Tente novamente mais tarde.');
     } finally {
       setLoading(false);
     }
@@ -162,8 +151,8 @@ export default function RecuperarSenha() {
             Enviaremos um link para você redefinir sua senha
           </p>
 
-          {erro && <div style={styles.errorAlert}>{erro}</div>}
-          {mensagemSucesso && <div style={styles.successAlert}>{mensagemSucesso}</div>}
+          {erro && <div role="alert" style={styles.errorAlert}>{erro}</div>}
+          {mensagemSucesso && <div role="status" style={styles.successAlert}>{mensagemSucesso}</div>}
 
           <form onSubmit={handleRecuperarSenha} style={styles.form}>
             <div style={styles.inputGroup}>

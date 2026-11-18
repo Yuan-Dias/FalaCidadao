@@ -54,6 +54,41 @@ export const ERROS = {
         status: 409,
         codigo: 'E_IDEMPOTENCY_CONFLICT',
         mensagem: 'Operação em processamento ou chave de idempotência já utilizada.'
+    },
+    E_FOTO_OBRIGATORIA: {
+        status: 400,
+        codigo: 'E_FOTO_OBRIGATORIA',
+        mensagem: 'A fotografia capturada pela câmera é obrigatória.'
+    },
+    E_COORDENADAS_OBRIGATORIAS: {
+        status: 400,
+        codigo: 'E_COORDENADAS_OBRIGATORIAS',
+        mensagem: 'Localização GPS é obrigatória para o registro.'
+    },
+    E_COORDENADAS_INVALIDAS: {
+        status: 400,
+        codigo: 'E_COORDENADAS_INVALIDAS',
+        mensagem: 'Coordenadas geográficas inválidas ou fora dos limites permitidos.'
+    },
+    E_UPLOAD_EXPIRADO: {
+        status: 400,
+        codigo: 'E_UPLOAD_EXPIRADO',
+        mensagem: 'Token de fotografia expirado, inválido ou já utilizado.'
+    },
+    E_ARQUIVO_INVALIDO: {
+        status: 400,
+        codigo: 'E_ARQUIVO_INVALIDO',
+        mensagem: 'Arquivo inválido. Formato não suportado ou conteúdo corrompido.'
+    },
+    E_GEOCODIFICACAO_FALHOU: {
+        status: 400,
+        codigo: 'E_GEOCODIFICACAO_FALHOU',
+        mensagem: 'Não foi possível identificar o endereço a partir da localização. Tente novamente em local aberto.'
+    },
+    E_PRECISAO_INSUFICIENTE: {
+        status: 400,
+        codigo: 'E_PRECISAO_INSUFICIENTE',
+        mensagem: 'Precisão do sinal GPS insuficiente (margem de erro superior ao limite permitido de 200 metros).'
     }
 } as const;
 

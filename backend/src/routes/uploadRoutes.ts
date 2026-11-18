@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { fazerUploadFoto } from '../controllers/uploadController.js';
+import { fazerUploadFoto, servirFotoControlada } from '../controllers/uploadController.js';
 import { limitadorIp } from '../middleware/rateLimiter.js';
 
 const router = Router();
@@ -8,14 +8,14 @@ const router = Router();
  * @swagger
  * tags:
  *   name: Upload
- *   description: Upload de anexos e imagens para manifestações
+ *   description: Upload e entrega segura de fotografias para manifestações
  */
 
 /**
  * @swagger
  * /api/upload:
  *   post:
- *     summary: Realiza o upload de uma imagem (JPG, PNG, WEBP até 10MB)
+ *     summary: Realiza o upload seguro de uma fotografia (com validação binária de Magic Bytes e reprocessamento Sharp)
  *     tags: [Upload]
  *     requestBody:
  *       required: true
@@ -31,12 +31,21 @@ const router = Router();
  *                 format: binary
  *     responses:
  *       201:
- *         description: Upload realizado com sucesso
+ *         description: Upload realizado e token temporário emitido
  *       400:
- *         description: Arquivo inválido ou formato incompatível
+ *         description: Arquivo inválido ou malicioso
  *       429:
  *         description: Limite de requisições atingido
  */
 router.post('/', limitadorIp, fazerUploadFoto);
+
+/**
+ * @swagger
+ * /api/upload/foto/{nomeArquivo}:
+ *   get:
+ *     summary: Entrega segura e isolada de fotografia com cabeçalhos anti-XSS
+ *     tags: [Upload]
+ */
+router.get('/foto/:nomeArquivo', servirFotoControlada);
 
 export default router;

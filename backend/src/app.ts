@@ -13,6 +13,8 @@ import adminRoutes from './routes/adminRoutes.js';
 import postagemRoutes from './routes/postagemRoutes.js';
 import cidadaoRoutes from './routes/cidadaoRoutes.js';
 import cidadaoDemandaRoutes from './routes/cidadaoDemandaRoutes.js';
+import geocodificacaoRoutes from './routes/geocodificacaoRoutes.js';
+import { servirFotoControlada } from './controllers/uploadController.js';
 import { swaggerSpec } from './swagger.js';
 import { errorHandler } from './middleware/errorHandler.js';
 import { securityHeaders } from './middlewares/securityHeaders.js';
@@ -44,7 +46,8 @@ app.use(
 );
 
 app.use(express.json());
-app.use('/uploads', express.static(path.resolve(process.cwd(), 'uploads')));
+// Servimento seguro e controlado de fotos com cabeçalhos anti-XSS
+app.get('/uploads/:nomeArquivo', servirFotoControlada);
 
 // Documentação Swagger
 app.use('/api-docs', swaggerUi.serve, swaggerUi.setup(swaggerSpec));
@@ -62,6 +65,7 @@ app.use('/api/postagens', postagemRoutes);
 app.use('/api/cidadaos', cidadaoRoutes);
 app.use('/api/cidadao/demandas', cidadaoDemandaRoutes);
 app.use('/api/upload', uploadRoutes);
+app.use('/api/geocodificacao', geocodificacaoRoutes);
 
 // Middleware de erro
 app.use(errorHandler);

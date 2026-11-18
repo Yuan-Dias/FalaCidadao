@@ -4,10 +4,13 @@ import { cpfValido } from '../utils/cpf.js';
 export interface CriarDemandaPayload {
   cpf: string;
   descricao: string;
-  endereco: string;
+  endereco?: string;
+  uploadToken?: string | null;
+  geoToken?: string | null;
   fotoUrl?: string | null;
   latitude?: number | null;
   longitude?: number | null;
+  precisao?: number | null;
 }
 
 export interface DemandaCriadaResponse {
@@ -93,10 +96,13 @@ export const demandaService = {
     const response = await api.post<DemandaCriadaResponse>('/demandas', {
       cpf: cpfLimpo,
       descricao: payload.descricao.trim(),
-      endereco: payload.endereco.trim(),
+      endereco: payload.endereco ? payload.endereco.trim() : undefined,
+      uploadToken: payload.uploadToken ?? null,
+      geoToken: payload.geoToken ?? null,
       fotoUrl: payload.fotoUrl ?? null,
       latitude: payload.latitude ?? null,
       longitude: payload.longitude ?? null,
+      precisao: payload.precisao ?? null,
     }, {
       headers: {
         'Idempotency-Key': idempotencyKey,
@@ -104,6 +110,21 @@ export const demandaService = {
     });
 
     return response.data;
+  },
+
+  /**
+   * Geocodificação reversa oficial centralizada no backend com emissão de evidência (geoToken).
+   */
+  async geocodificarReversa(latitude: number, longitude: number): Promise<{ endereco: string; geoToken: string; detalhes?: any }> {
+    const response = await api.post<{ sucesso: boolean; endereco: string; geoToken: string; detalhes?: any }>('/geocodificacao/reversa', {
+      latitude,
+      longitude,
+    });
+    return {
+      endereco: response.data.endereco,
+      geoToken: response.data.geoToken,
+      detalhes: response.data.detalhes,
+    };
   },
 
   /**

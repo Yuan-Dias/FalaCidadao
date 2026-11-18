@@ -6,21 +6,21 @@ const FORMATOS_PERMITIDOS = ['image/jpeg', 'image/png', 'image/webp'];
 export interface UploadResponse {
   sucesso: boolean;
   mensagem: string;
+  uploadToken: string;
   url: string;
   detalhes?: {
-    nomeOriginal: string;
-    tipo: string;
+    nomeArquivo: string;
     tamanho: number;
   };
 }
 
 export const uploadService = {
-  validarArquivo(arquivo: File): void {
+  validarArquivo(arquivo: Blob | File): void {
     if (!arquivo) {
       throw new Error('Nenhum arquivo selecionado.');
     }
 
-    if (!FORMATOS_PERMITIDOS.includes(arquivo.type.toLowerCase())) {
+    if (arquivo.type && !FORMATOS_PERMITIDOS.includes(arquivo.type.toLowerCase())) {
       throw new Error('Formato inválido. Selecione uma imagem nos formatos JPG, PNG ou WEBP.');
     }
 
@@ -29,11 +29,12 @@ export const uploadService = {
     }
   },
 
-  async uploadFoto(arquivo: File): Promise<string> {
+  async uploadFoto(arquivo: Blob | File): Promise<{ uploadToken: string; url: string }> {
     this.validarArquivo(arquivo);
 
     const formData = new FormData();
-    formData.append('foto', arquivo);
+    const nomeArquivo = (arquivo as File).name || 'captura-camera.jpg';
+    formData.append('foto', arquivo, nomeArquivo);
 
     const response = await api.post<UploadResponse>('/upload', formData, {
       headers: {
@@ -41,6 +42,9 @@ export const uploadService = {
       },
     });
 
-    return response.data.url;
+    return {
+      uploadToken: response.data.uploadToken,
+      url: response.data.url,
+    };
   },
 };

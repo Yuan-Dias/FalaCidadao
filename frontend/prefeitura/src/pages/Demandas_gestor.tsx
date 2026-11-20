@@ -81,7 +81,7 @@ export const Demandas_gestor: React.FC = () => {
   const [novoStatus, setNovoStatus] = useState('');
   const [setorDestino, setSetorDestino] = useState('');
   const [salvando, setSalvando] = useState(false);
-  const [erroAcao, setErroAcao] = useState('');
+  const [erroAcao, setErroAcao] = useState<{ id: string; msg: string } | null>(null);
   const [recargaHistorico, setRecargaHistorico] = useState(0);
   // Endereço de foto que falhou ao carregar (arquivo ausente no servidor).
   const [fotoQuebrada, setFotoQuebrada] = useState<string | null>(null);
@@ -149,12 +149,17 @@ export const Demandas_gestor: React.FC = () => {
   const idSelecionado = selecionada?.id;
   useEffect(() => {
     if (!idSelecionado) return;
+    let ativo = true;
     apiFetch(`/api/admin/demandas/${idSelecionado}/historico`)
       .then(async (r) => {
         const c = await r.json();
+        if (!ativo) return;
         setHistorico({ id: idSelecionado, itens: r.ok && Array.isArray(c?.dados) ? c.dados : null });
       })
-      .catch(() => setHistorico({ id: idSelecionado, itens: null }));
+      .catch(() => {
+        if (ativo) setHistorico({ id: idSelecionado, itens: null });
+      });
+    return () => { ativo = false; };
   }, [idSelecionado, recargaHistorico]);
   const historicoAtual = historico && historico.id === idSelecionado ? historico : null;
 
@@ -192,28 +197,35 @@ export const Demandas_gestor: React.FC = () => {
   // Grava no backend (PATCH) e recarrega a demanda e o histórico: a tela mostra o que ficou salvo.
   const atualizar = async (dados: { status?: string; setor?: string }, confirmacao: string) => {
     if (!selecionada || !window.confirm(confirmacao)) return;
+    const id = selecionada.id;
     setSalvando(true);
-    setErroAcao('');
+    setErroAcao(null);
     try {
-      const r = await apiFetch(`/api/admin/demandas/${selecionada.id}`, {
+      const r = await apiFetch(`/api/admin/demandas/${id}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(dados),
       });
       const corpo = await r.json().catch(() => null);
       if (!r.ok) throw new Error(corpo?.erro ?? 'Não foi possível atualizar a demanda.');
-
-      const rd = await apiFetch(`/api/admin/demandas/${selecionada.id}`);
-      const atual = await rd.json().catch(() => null);
-      if (rd.ok && atual?.dados) {
-        setSelecionada(atual.dados);
-        setDemandas((lista) => lista.map((d) => (d.id === atual.dados.id ? atual.dados : d)));
-      }
-      setNovoStatus('');
-      setSetorDestino('');
-      setRecargaHistorico((n) => n + 1);
     } catch (e) {
-      setErroAcao(e instanceof Error ? e.message : 'Não foi possível atualizar a demanda.');
+      setErroAcao({ id, msg: e instanceof Error ? e.message : 'Não foi possível atualizar a demanda.' });
+      setSalvando(false);
+      return;
+    }
+
+    // Já está salvo: daqui em diante, uma falha é só da tela, não do salvamento.
+    setNovoStatus('');
+    setSetorDestino('');
+    setRecargaHistorico((n) => n + 1);
+    try {
+      const rd = await apiFetch(`/api/admin/demandas/${id}`);
+      const atual = await rd.json().catch(() => null);
+      if (!rd.ok || !atual?.dados) throw new Error();
+      setSelecionada((s) => (s?.id === id ? atual.dados : s));
+      setDemandas((lista) => lista.map((d) => (d.id === id ? atual.dados : d)));
+    } catch {
+      setErroAcao({ id, msg: 'Alteração salva, mas a tela não atualizou. Recarregue a página para ver os dados novos.' });
     } finally {
       setSalvando(false);
     }
@@ -400,7 +412,7 @@ export const Demandas_gestor: React.FC = () => {
             {/* Contador e Ordenação */}
             <div className="flex flex-wrap items-center justify-between text-xs text-slate-600 font-semibold px-1 gap-2">
               <div className="flex items-center gap-1.5 flex-wrap">
-                <span>Total: <strong className="text-slate-900">{demandasFiltradas.length}</strong></span>
+                <span>Exibindo: <strong className="text-slate-900">{demandasFiltradas.length}</strong></span>
                 <span className="text-slate-300">•</span>
                 <span className="text-emerald-700 font-bold" title="Demandas com coordenadas GPS válidas">
                   {metricasLocalizacao.comLocalizacao} no mapa
@@ -760,7 +772,7 @@ export const Demandas_gestor: React.FC = () => {
 
                 {/* AÇÕES: gravam no backend (PATCH) após confirmação */}
                 <div className="pt-4 border-t border-slate-200 space-y-3 text-xs">
-                  {erroAcao && <p role="alert" className="text-rose-600 font-bold">{erroAcao}</p>}
+                  {erroAcao?.id === selecionada.id && <p role="alert" className="text-rose-600 font-bold">{erroAcao.msg}</p>}
                   <div className="flex flex-wrap items-center justify-end gap-2">
                     <label htmlFor="acao-status" className="sr-only">Novo status</label>
                     <select

@@ -83,30 +83,46 @@ export const Home_gestor: React.FC = () => {
   // Número da carga mais recente: resposta de filtro antigo é descartada.
   const ultimaCarga = useRef(0);
 
+  const [erroLista, setErroLista] = useState('');
+  const ultimaLista = useRef(0);
+
+  // Indicadores e gráficos: dependem só do filtro aplicado.
   useEffect(() => {
     const minha = ++ultimaCarga.current;
-    const q = paramsPeriodo(aplicado.setor, aplicado.inicio, aplicado.fim);
-    const lista = new URLSearchParams(q);
-    lista.set('limite', String(itensPorPagina));
-
-    Promise.all([apiFetch(`/api/admin/dashboard?${q}`), apiFetch(`/api/admin/demandas?${lista}`)])
-      .then(async ([rd, rl]) => {
-        const [cd, cl] = await Promise.all([rd.json().catch(() => null), rl.json().catch(() => null)]);
+    apiFetch(`/api/admin/dashboard?${paramsPeriodo(aplicado.setor, aplicado.inicio, aplicado.fim)}`)
+      .then(async (r) => {
+        const c = await r.json().catch(() => null);
         if (minha !== ultimaCarga.current) return;
-        if (!rd.ok || !cd?.dados || !rl.ok || !Array.isArray(cl?.dados)) {
-          throw new Error(cd?.erro ?? cl?.erro ?? 'Não foi possível carregar os indicadores.');
-        }
-        setDashboard(cd.dados);
-        setRecentes(cl.dados);
+        if (!r.ok || !c?.dados) throw new Error(c?.erro ?? 'Não foi possível carregar os indicadores.');
+        setDashboard(c.dados);
         setErro('');
         // Lista do filtro de setor: setores que existem no banco (sem filtro de setor aplicado).
-        if (!aplicado.setor) setSetoresDisponiveis(Object.keys(cd.dados.porSetor ?? {}).filter((s) => s !== 'Sem setor').sort());
+        if (!aplicado.setor) setSetoresDisponiveis(Object.keys(c.dados.porSetor ?? {}).filter((s) => s !== 'Sem setor').sort());
       })
       .catch((e) => {
         if (minha !== ultimaCarga.current) return;
         setDashboard(null);
-        setRecentes(null);
         setErro(e instanceof Error ? e.message : 'Não foi possível carregar os indicadores.');
+      });
+  }, [aplicado, tentativa]);
+
+  // Tabela de recentes: trocar 5/10/20 refaz só esta busca.
+  useEffect(() => {
+    const minha = ++ultimaLista.current;
+    const q = new URLSearchParams(paramsPeriodo(aplicado.setor, aplicado.inicio, aplicado.fim));
+    q.set('limite', String(itensPorPagina));
+    apiFetch(`/api/admin/demandas?${q}`)
+      .then(async (r) => {
+        const c = await r.json().catch(() => null);
+        if (minha !== ultimaLista.current) return;
+        if (!r.ok || !Array.isArray(c?.dados)) throw new Error(c?.erro ?? 'Não foi possível carregar as demandas recentes.');
+        setRecentes(c.dados);
+        setErroLista('');
+      })
+      .catch((e) => {
+        if (minha !== ultimaLista.current) return;
+        setRecentes(null);
+        setErroLista(e instanceof Error ? e.message : 'Não foi possível carregar as demandas recentes.');
       });
   }, [aplicado, itensPorPagina, tentativa]);
 
@@ -136,6 +152,8 @@ export const Home_gestor: React.FC = () => {
         { rotulo: STATUS_LABEL.CANCELADA, valor: dashboard.canceladas ?? 0, cor: '#94a3b8' },
       ]
     : [];
+  const outrosStatus = dashboard ? dashboard.total - statusGrafico.reduce((s, i) => s + i.valor, 0) : 0;
+  if (outrosStatus > 0) statusGrafico.push({ rotulo: 'Outros', valor: outrosStatus, cor: '#cbd5e1' });
   const setorGrafico = dashboard
     ? Object.entries(dashboard.porSetor ?? {})
         .sort((a, b) => b[1] - a[1])
@@ -167,7 +185,7 @@ export const Home_gestor: React.FC = () => {
   );
 
   const cards = [
-    { titulo: 'Total de demandas', sub: ehGestor ? 'Todos os setores' : perfil.setor ?? '', valor: valor(dashboard?.total), cor: 'bg-blue-600', icone: 'M9 17v-2m3 2v-4m3 4v-6m2 10H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z' },
+    { titulo: 'Total de demandas', sub: ehGestor ? aplicado.setor || 'Todos os setores' : perfil.setor ?? '', valor: valor(dashboard?.total), cor: 'bg-blue-600', icone: 'M9 17v-2m3 2v-4m3 4v-6m2 10H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z' },
     { titulo: 'Pendentes', sub: 'Aguardando análise', valor: valor(dashboard?.pendentes), cor: 'bg-amber-500', icone: 'M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z' },
     { titulo: 'Resolvidas', sub: 'Concluídas', valor: valor(dashboard?.resolvidas), cor: 'bg-emerald-600', icone: 'M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z' },
     { titulo: 'Em andamento', sub: 'Em execução', valor: valor(dashboard?.emAndamento), cor: 'bg-sky-500', icone: 'M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15' },
@@ -212,10 +230,10 @@ export const Home_gestor: React.FC = () => {
           </div>
         </header>
 
-        {erro && (
+        {(erro || erroLista) && (
           <div role="alert" className="bg-rose-50 border border-rose-200 text-rose-700 text-sm font-semibold p-4 rounded-xl flex items-center justify-between gap-3">
-            <span>{erro}</span>
-            <button onClick={() => { setErro(''); setTentativa((t) => t + 1); }} className="underline font-bold">
+            <span>{erro || erroLista}</span>
+            <button onClick={() => { setErro(''); setErroLista(''); setTentativa((t) => t + 1); }} className="underline font-bold">
               Tentar novamente
             </button>
           </div>
@@ -250,7 +268,7 @@ export const Home_gestor: React.FC = () => {
                   {setorGrafico.length ? legenda(setorGrafico) : <p className="text-xs text-slate-400">Nenhuma demanda no período.</p>}
                 </div>
               ) : (
-                <p role="status" className="text-xs text-slate-400">Carregando...</p>
+                <p role="status" className="text-xs text-slate-400">{erro ? '—' : 'Carregando...'}</p>
               )}
             </div>
           )}
@@ -263,7 +281,7 @@ export const Home_gestor: React.FC = () => {
                 {legenda(statusGrafico)}
               </div>
             ) : (
-              <p role="status" className="text-xs text-slate-400">Carregando...</p>
+              <p role="status" className="text-xs text-slate-400">{erro ? '—' : 'Carregando...'}</p>
             )}
           </div>
         </div>
@@ -358,7 +376,7 @@ export const Home_gestor: React.FC = () => {
               <tbody className="divide-y divide-slate-200">
                 {recentes === null ? (
                   <tr>
-                    <td colSpan={7} className="p-6 text-center text-slate-400">{erro ? '—' : 'Carregando...'}</td>
+                    <td colSpan={7} className="p-6 text-center text-slate-400">{erroLista ? '—' : 'Carregando...'}</td>
                   </tr>
                 ) : recentes.length > 0 ? (
                   recentes.map((item) => (

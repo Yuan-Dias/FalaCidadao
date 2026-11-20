@@ -430,12 +430,20 @@ export default function HomeDemandas() {
 
               <div className="flex flex-col gap-1">
                 <span className="text-[12px] font-bold text-gray-400">Localização informada</span>
-                <div className="flex items-start gap-2 text-[13px] text-slate-700 bg-slate-50/50 p-3 rounded-xl border border-slate-100">
-                  <svg className="w-4 h-4 text-gray-400 mt-0.5 flex-shrink-0" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" d="M15 10.5a3 3 0 11-6 0 3 3 0 016 0z" />
-                    <path strokeLinecap="round" strokeLinejoin="round" d="M19.5 10.5c0 7.142-7.5 11.25-7.5 11.25S4.5 17.642 4.5 10.5a7.5 7.5 0 1115 0z" />
-                  </svg>
-                  <span>{selectedDemanda.endereco || 'Endereço não informado'}</span>
+                <div className="flex flex-col gap-1 text-[13px] text-slate-700 bg-slate-50/50 p-3 rounded-xl border border-slate-100">
+                  <div className="flex items-start gap-2">
+                    <svg className="w-4 h-4 text-gray-400 mt-0.5 flex-shrink-0" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" d="M15 10.5a3 3 0 11-6 0 3 3 0 016 0z" />
+                      <path strokeLinecap="round" strokeLinejoin="round" d="M19.5 10.5c0 7.142-7.5 11.25-7.5 11.25S4.5 17.642 4.5 10.5a7.5 7.5 0 1115 0z" />
+                    </svg>
+                    <span>{selectedDemanda.endereco || 'Endereço não informado'}</span>
+                  </div>
+                  {typeof selectedDemanda.latitude === 'number' && typeof selectedDemanda.longitude === 'number' && (
+                    <div className="pl-6 text-[11px] text-gray-400 font-mono">
+                      Coordenadas: {selectedDemanda.latitude.toFixed(5)}, {selectedDemanda.longitude.toFixed(5)}
+                      {typeof selectedDemanda.accuracy === 'number' ? ` (±${Math.round(selectedDemanda.accuracy)}m)` : ''}
+                    </div>
+                  )}
                 </div>
               </div>
 

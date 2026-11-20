@@ -42,7 +42,6 @@ const deprecationMiddleware = (req: Request, res: Response, next: NextFunction):
  *             required:
  *               - cpf
  *               - descricao
- *               - endereco
  *             properties:
  *               cpf:
  *                 type: string
@@ -50,11 +49,16 @@ const deprecationMiddleware = (req: Request, res: Response, next: NextFunction):
  *                 type: string
  *               endereco:
  *                 type: string
+ *               origem_endereco:
+ *                 type: string
+ *                 enum: [manual, geocodificacao]
  *               fotoUrl:
  *                 type: string
  *               latitude:
  *                 type: number
  *               longitude:
+ *                 type: number
+ *               accuracy:
  *                 type: number
  *     responses:
  *       201:

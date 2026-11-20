@@ -18,9 +18,11 @@ interface Demanda {
   protocolo: string;
   descricao: string;
   endereco: string | null;
+  origem_endereco?: 'manual' | 'geocodificacao' | null;
   fotoUrl: string | null;
   latitude: number | null;
   longitude: number | null;
+  accuracy?: number | null;
   setor: string | null;
   status: DemandaStatus;
   data_criacao: string;
@@ -440,7 +442,13 @@ export const Demandas_gestor: React.FC = () => {
                           <path strokeLinecap="round" strokeLinejoin="round" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z" />
                           <path strokeLinecap="round" strokeLinejoin="round" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z" />
                         </svg>
-                        <span className="truncate">{item.endereco ?? 'Endereço não informado'}</span>
+                        <span className="truncate">
+                          {item.endereco
+                            ? item.endereco
+                            : (item.latitude !== null && item.longitude !== null
+                                ? `GPS: ${item.latitude.toFixed(4)}, ${item.longitude.toFixed(4)}`
+                                : 'Sem localização informada')}
+                        </span>
                       </span>
                       <span className="flex items-center gap-1 flex-shrink-0">
                         <svg className="w-3.5 h-3.5 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth="2">
@@ -505,31 +513,72 @@ export const Demandas_gestor: React.FC = () => {
                     </div>
                   </div>
 
-                  {/* Endereço e data */}
-                  <div className="flex flex-wrap items-center gap-4 text-xs text-slate-500 font-medium">
-                    <span className="flex items-center gap-1">
-                      <svg className="w-4 h-4 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth="2">
-                        <path strokeLinecap="round" strokeLinejoin="round" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z" />
-                        <path strokeLinecap="round" strokeLinejoin="round" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z" />
-                      </svg>
-                      {selecionada.endereco ?? 'Endereço não informado'}
-                    </span>
-                    {selecionada.latitude !== null && selecionada.longitude !== null && (
-                      <a
-                        href={`https://www.google.com/maps?q=${selecionada.latitude},${selecionada.longitude}`}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="text-[#1d4ed8] font-bold underline"
-                      >
-                        Abrir no mapa
-                      </a>
-                    )}
-                    <span className="flex items-center gap-1">
-                      <svg className="w-4 h-4 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth="2">
-                        <path strokeLinecap="round" strokeLinejoin="round" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
-                      </svg>
-                      {formatarData(selecionada.data_criacao)}
-                    </span>
+                  {/* Endereço, Localização GPS e Data */}
+                  <div className="bg-slate-50/60 p-3 rounded-xl border border-slate-200/60 space-y-2 text-xs">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      {/* Endereço textual */}
+                      <div className="flex items-center gap-1.5 min-w-0">
+                        <svg className="w-4 h-4 text-slate-400 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth="2">
+                          <path strokeLinecap="round" strokeLinejoin="round" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z" />
+                          <path strokeLinecap="round" strokeLinejoin="round" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z" />
+                        </svg>
+                        {selecionada.endereco ? (
+                          <span className="font-semibold text-slate-700 break-words flex items-center gap-1.5">
+                            {selecionada.endereco}
+                            {selecionada.origem_endereco === 'geocodificacao' && (
+                              <span className="text-[10px] bg-blue-50 text-blue-700 border border-blue-200 px-1.5 py-0.2 rounded font-medium">
+                                Geocodificado
+                              </span>
+                            )}
+                            {selecionada.origem_endereco === 'manual' && (
+                              <span className="text-[10px] bg-slate-100 text-slate-600 border border-slate-200 px-1.5 py-0.2 rounded font-medium">
+                                Informado pelo munícipe
+                              </span>
+                            )}
+                          </span>
+                        ) : (
+                          <span className="italic text-slate-400">Endereço textual não informado</span>
+                        )}
+                      </div>
+
+                      {/* Data de criação */}
+                      <span className="flex items-center gap-1 text-slate-500 font-medium flex-shrink-0">
+                        <svg className="w-4 h-4 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth="2">
+                          <path strokeLinecap="round" strokeLinejoin="round" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
+                        </svg>
+                        {formatarData(selecionada.data_criacao)}
+                      </span>
+                    </div>
+
+                    {/* Coordenadas e Mapa */}
+                    <div className="flex flex-wrap items-center gap-2 pt-1 border-t border-slate-200/50 text-[11px]">
+                      {selecionada.latitude !== null && selecionada.longitude !== null ? (
+                        <>
+                          <span className="font-mono text-slate-600 flex items-center gap-1">
+                            <strong>GPS:</strong> {selecionada.latitude.toFixed(5)}, {selecionada.longitude.toFixed(5)}
+                            {typeof selecionada.accuracy === 'number' && (
+                              <span className="text-[10px] text-slate-400 font-sans">
+                                (±{Math.round(selecionada.accuracy)}m)
+                              </span>
+                            )}
+                          </span>
+                          <span className="text-slate-300">•</span>
+                          <a
+                            href={`https://www.google.com/maps?q=${selecionada.latitude},${selecionada.longitude}`}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="text-[#1d4ed8] font-bold hover:underline flex items-center gap-1"
+                          >
+                            <span>Abrir no Google Maps</span>
+                            <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth="2">
+                              <path strokeLinecap="round" strokeLinejoin="round" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14" />
+                            </svg>
+                          </a>
+                        </>
+                      ) : (
+                        <span className="italic text-slate-400">Coordenadas GPS não informadas</span>
+                      )}
+                    </div>
                   </div>
 
                   {/* Descrição */}

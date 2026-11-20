@@ -20,6 +20,11 @@ export const ERROS = {
         codigo: 'E_ENDERECO_OBRIGATORIO',
         mensagem: 'Endereço é obrigatório.'
     },
+    E_COORDENADAS_INVALIDAS: {
+        status: 400,
+        codigo: 'E_COORDENADAS_INVALIDAS',
+        mensagem: 'Coordenadas geográficas inválidas.'
+    },
     E_DESCRICAO_OBRIGATORIA: {
         status: 400,
         codigo: 'E_DESCRICAO_OBRIGATORIA',

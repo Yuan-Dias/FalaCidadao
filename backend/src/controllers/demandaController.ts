@@ -18,10 +18,12 @@ export const sanitizarDemandaParaCidadao = (demanda: Demanda, cpfInformado?: str
         id: demanda.id,
         protocolo: demanda.protocolo,
         descricao: demanda.descricao,
-        endereco: demanda.endereco,
+        endereco: demanda.endereco ?? null,
+        origem_endereco: demanda.origem_endereco ?? null,
         fotoUrl: demanda.fotoUrl ?? null,
         latitude: demanda.latitude ?? null,
         longitude: demanda.longitude ?? null,
+        accuracy: demanda.accuracy ?? null,
         setor: demanda.setor ?? null,
         status: demanda.status,
         data_criacao: demanda.data_criacao,
@@ -51,7 +53,7 @@ const obterCpfDaRequisicao = async (req: Request): Promise<string> => {
 
 export const criarDemanda = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
-        const { cpf, descricao, endereco, latitude, longitude, fotoUrl } = req.body;
+        const { cpf, descricao, endereco, latitude, longitude, accuracy, origem_endereco, fotoUrl } = req.body;
 
         if (!cpf || !descricao) {
             throw new AppError('CPF e Descrição são obrigatórios.', 400, 'E_CPF_OBRIGATORIO');
@@ -61,17 +63,64 @@ export const criarDemanda = async (req: Request, res: Response, next: NextFuncti
             throw new AppError('CPF inválido.', 400, 'E_CPF_INVALIDO');
         }
 
-        if (!endereco || typeof endereco !== 'string' || endereco.trim() === '') {
-            throw new AppError('Endereço é obrigatório.', 400, 'E_ENDERECO_OBRIGATORIO');
+        // Validação de coordenadas (opcionais, mas se informadas devem ser válidas e em par)
+        const temLat = latitude !== undefined && latitude !== null && latitude !== '';
+        const temLon = longitude !== undefined && longitude !== null && longitude !== '';
+
+        if (temLat !== temLon) {
+            throw new AppError('Latitude e longitude devem ser informadas juntas.', 400, 'E_COORDENADAS_INVALIDAS');
+        }
+
+        let latNum: number | null = null;
+        let lonNum: number | null = null;
+
+        if (temLat && temLon) {
+            latNum = Number(latitude);
+            lonNum = Number(longitude);
+
+            if (isNaN(latNum) || latNum < -90 || latNum > 90 || isNaN(lonNum) || lonNum < -180 || lonNum > 180) {
+                throw new AppError('Coordenadas geográficas inválidas.', 400, 'E_COORDENADAS_INVALIDAS');
+            }
+        }
+
+        // Validação de precisão estimada (accuracy)
+        let accNum: number | null = null;
+        if (accuracy !== undefined && accuracy !== null && accuracy !== '') {
+            accNum = Number(accuracy);
+            if (isNaN(accNum) || accNum < 0) {
+                throw new AppError('Precisão da localização deve ser um número positivo.', 400, 'E_COORDENADAS_INVALIDAS');
+            }
+        }
+
+        // Validação de endereço (opcional)
+        let enderecoTratado: string | null = null;
+        if (endereco !== undefined && endereco !== null) {
+            if (typeof endereco !== 'string') {
+                throw new AppError('Endereço deve ser um texto.', 400, 'E_REQUISICAO_INVALIDA');
+            }
+            const limpo = endereco.trim();
+            enderecoTratado = limpo.length > 0 ? limpo : null;
+        }
+
+        // Validação de origem do endereço
+        let origemTratada: 'manual' | 'geocodificacao' | null = null;
+        if (enderecoTratado) {
+            if (origem_endereco === 'geocodificacao' || origem_endereco === 'manual') {
+                origemTratada = origem_endereco;
+            } else {
+                origemTratada = 'manual';
+            }
         }
 
         const resultado = await registrarDemanda(
             cpf,
-            descricao,
-            endereco.trim(),
+            descricao.trim(),
+            enderecoTratado,
             fotoUrl ?? null,
-            latitude,
-            longitude
+            latNum,
+            lonNum,
+            accNum,
+            origemTratada
         );
 
         res.status(201).json({

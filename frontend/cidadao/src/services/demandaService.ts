@@ -4,10 +4,12 @@ import { cpfValido } from '../utils/cpf.js';
 export interface CriarDemandaPayload {
   cpf: string;
   descricao: string;
-  endereco: string;
+  endereco?: string | null;
   fotoUrl?: string | null;
   latitude?: number | null;
   longitude?: number | null;
+  accuracy?: number | null;
+  origem_endereco?: 'manual' | 'geocodificacao' | null;
 }
 
 export interface DemandaCriadaResponse {
@@ -19,10 +21,12 @@ export interface DemandaCriadaResponse {
     protocolo: string;
     cpf: string;
     descricao: string;
-    endereco: string;
+    endereco: string | null;
+    origem_endereco?: 'manual' | 'geocodificacao' | null;
     fotoUrl: string | null;
     latitude: number | null;
     longitude: number | null;
+    accuracy?: number | null;
     setor: string | null;
     status: string;
     data_criacao: string;
@@ -52,10 +56,12 @@ export interface DemandaDetalhe {
   id: string;
   protocolo: string;
   descricao: string;
-  endereco: string;
+  endereco: string | null;
+  origem_endereco?: 'manual' | 'geocodificacao' | null;
   fotoUrl: string | null;
   latitude: number | null;
   longitude: number | null;
+  accuracy?: number | null;
   setor: string | null;
   status: string;
   status_label: string;
@@ -76,9 +82,9 @@ export const demandaService = {
       throw new Error('A descrição da demanda é obrigatória.');
     }
 
-    if (!payload.endereco || payload.endereco.trim() === '') {
-      throw new Error('O endereço da demanda é obrigatório.');
-    }
+    const enderecoNormalizado = payload.endereco && payload.endereco.trim().length > 0
+      ? payload.endereco.trim()
+      : null;
 
     // Salva o CPF no storage local para consultas posteriores
     if (typeof localStorage !== 'undefined') {
@@ -93,10 +99,12 @@ export const demandaService = {
     const response = await api.post<DemandaCriadaResponse>('/demandas', {
       cpf: cpfLimpo,
       descricao: payload.descricao.trim(),
-      endereco: payload.endereco.trim(),
+      endereco: enderecoNormalizado,
       fotoUrl: payload.fotoUrl ?? null,
       latitude: payload.latitude ?? null,
       longitude: payload.longitude ?? null,
+      accuracy: payload.accuracy ?? null,
+      origem_endereco: enderecoNormalizado ? (payload.origem_endereco ?? 'manual') : null,
     }, {
       headers: {
         'Idempotency-Key': idempotencyKey,

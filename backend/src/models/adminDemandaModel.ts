@@ -5,9 +5,11 @@ export interface AdminDemanda {
     protocolo: string;
     descricao: string;
     endereco: string | null;
+    origem_endereco?: 'manual' | 'geocodificacao' | null;
     fotoUrl: string | null;
     latitude: number | null;
     longitude: number | null;
+    accuracy?: number | null;
     setor: string | null; // Setor definitivo
     status: DemandaStatus | string;
     data_criacao: string;

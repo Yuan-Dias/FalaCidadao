@@ -18,10 +18,12 @@ import { classificadorWorker } from './classificadorWorker.js';
 export const registrarDemanda = async (
     cpf: string,
     descricao: string,
-    endereco: string,
-    fotoUrl: string | null,
-    latitude?: number,
-    longitude?: number
+    endereco?: string | null,
+    fotoUrl?: string | null,
+    latitude?: number | null,
+    longitude?: number | null,
+    accuracy?: number | null,
+    origem_endereco?: 'manual' | 'geocodificacao' | null
 ): Promise<{ protocolo: string; demanda: Demanda }> => {
     const protocolo = await obterProximoProtocolo();
     const setorSugerido = sugerirSetor(descricao);
@@ -30,16 +32,24 @@ export const registrarDemanda = async (
     const cpfCifrado = cifrarCpf(cpfLimpo);
     const dataAtual = new Date().toISOString();
 
+    const enderecoNormalizado = (typeof endereco === 'string' && endereco.trim() !== '') ? endereco.trim() : null;
+    const latNormalizada = (typeof latitude === 'number' && !isNaN(latitude)) ? latitude : null;
+    const lonNormalizada = (typeof longitude === 'number' && !isNaN(longitude)) ? longitude : null;
+    const accNormalizada = (typeof accuracy === 'number' && !isNaN(accuracy) && accuracy >= 0) ? accuracy : null;
+    const origemNormalizada = enderecoNormalizado ? (origem_endereco ?? 'manual') : null;
+
     const novaDemanda: Demanda = {
         protocolo,
         cpf: cpfLimpo,
         cpf_hash: cpfHash,
         cpf_cifrado: cpfCifrado,
         descricao,
-        endereco,
-        fotoUrl,
-        latitude: latitude ?? null,
-        longitude: longitude ?? null,
+        endereco: enderecoNormalizado,
+        origem_endereco: origemNormalizada,
+        fotoUrl: fotoUrl ?? null,
+        latitude: latNormalizada,
+        longitude: lonNormalizada,
+        accuracy: accNormalizada,
         setor: setorSugerido,
         status: DemandaStatus.PENDENTE,
         status_classificacao: StatusProcessamentoClassificacao.PENDENTE,

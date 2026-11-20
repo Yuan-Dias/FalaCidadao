@@ -8,7 +8,10 @@ interface LocationState {
   demanda?: {
     protocolo?: string;
     descricao?: string;
-    endereco?: string;
+    endereco?: string | null;
+    latitude?: number | null;
+    longitude?: number | null;
+    accuracy?: number | null;
     data_criacao?: string;
     setor?: string;
   };
@@ -24,7 +27,7 @@ export default function ConfirmacaoProtocolo() {
   const protocolo = state.protocolo || state.demanda?.protocolo || '2026-000000';
   const dataCriacao = state.demanda?.data_criacao || new Date().toISOString();
   const descricao = state.demanda?.descricao || 'Solicitação registrada no Fala Cidadão.';
-  const endereco = state.demanda?.endereco || 'Endereço registrado na demanda.';
+  const endereco = state.demanda?.endereco || 'Endereço não informado';
 
   const handleCopiarProtocolo = async () => {
     try {
@@ -129,8 +132,14 @@ export default function ConfirmacaoProtocolo() {
               </svg>
             </div>
             <div className="flex flex-col">
-              <span className="text-[14px] font-bold text-[#0B2341]">Endereço</span>
+              <span className="text-[14px] font-bold text-[#0B2341]">Endereço / Localização</span>
               <p className="text-gray-500 text-[13px]">{endereco}</p>
+              {typeof state.demanda?.latitude === 'number' && typeof state.demanda?.longitude === 'number' && (
+                <span className="text-[11px] text-gray-400 font-mono mt-0.5">
+                  GPS: {state.demanda.latitude.toFixed(5)}, {state.demanda.longitude.toFixed(5)}
+                  {typeof state.demanda?.accuracy === 'number' ? ` (±${Math.round(state.demanda.accuracy)}m)` : ''}
+                </span>
+              )}
             </div>
           </div>
         </div>

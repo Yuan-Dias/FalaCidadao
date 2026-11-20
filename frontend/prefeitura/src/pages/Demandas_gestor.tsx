@@ -407,27 +407,31 @@ export const Demandas_gestor: React.FC = () => {
 
                     <h4 className="font-black text-slate-900 text-xs mb-2 leading-snug line-clamp-1">{item.descricao}</h4>
 
-                    {/* Indicador discreto da Classificação Inteligente de Setores */}
-                    {item.sugestaoClassificacao?.statusRevisao === StatusRevisaoClassificacao.AGUARDANDO_REVISAO && item.sugestaoClassificacao.setorSugerido && (
-                      <div className="mb-2 flex items-center gap-1.5 text-[10px] font-black text-indigo-700 bg-indigo-50 border border-indigo-200/80 px-2 py-0.5 rounded-md w-fit">
-                        <span className="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse"></span>
-                        <span>IA sugere: {item.sugestaoClassificacao.setorSugerido}</span>
-                      </div>
-                    )}
-                    {(item.sugestaoClassificacao?.statusRevisao === StatusRevisaoClassificacao.ENCAMINHADA_TRIAGEM_MANUAL || item.status_classificacao === StatusProcessamentoClassificacao.ABSTENCAO) && (
-                      <div className="mb-2 flex items-center gap-1.5 text-[10px] font-bold text-slate-600 bg-slate-100 border border-slate-200 px-2 py-0.5 rounded-md w-fit">
-                        <span>Triagem manual necessária</span>
-                      </div>
-                    )}
-                    {item.sugestaoClassificacao?.statusRevisao === StatusRevisaoClassificacao.CONFIRMADA && (
-                      <div className="mb-2 flex items-center gap-1.5 text-[10px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200/80 px-2 py-0.5 rounded-md w-fit">
-                        <span>✓ Sugestão confirmada</span>
-                      </div>
-                    )}
-                    {item.sugestaoClassificacao?.statusRevisao === StatusRevisaoClassificacao.ALTERADA && (
-                      <div className="mb-2 flex items-center gap-1.5 text-[10px] font-bold text-blue-700 bg-blue-50 border border-blue-200/80 px-2 py-0.5 rounded-md w-fit">
-                        <span>⇄ Setor redefinido</span>
-                      </div>
+                    {/* Indicadores de triagem de setor visíveis exclusivamente para gestor */}
+                    {perfil.tipo === 'gestor' && (
+                      <>
+                        {item.sugestaoClassificacao?.statusRevisao === StatusRevisaoClassificacao.AGUARDANDO_REVISAO && item.sugestaoClassificacao.setorSugerido && (
+                          <div className="mb-2 flex items-center gap-1.5 text-[10px] font-bold text-slate-700 bg-slate-100 border border-slate-300 px-2 py-0.5 rounded-md w-fit">
+                            <span className="w-1.5 h-1.5 rounded-full bg-amber-500"></span>
+                            <span>Sugerido: {item.sugestaoClassificacao.setorSugerido}</span>
+                          </div>
+                        )}
+                        {(item.sugestaoClassificacao?.statusRevisao === StatusRevisaoClassificacao.ENCAMINHADA_TRIAGEM_MANUAL || item.status_classificacao === StatusProcessamentoClassificacao.ABSTENCAO) && (
+                          <div className="mb-2 flex items-center gap-1.5 text-[10px] font-medium text-slate-600 bg-slate-100 border border-slate-200 px-2 py-0.5 rounded-md w-fit">
+                            <span>Triagem manual requerida</span>
+                          </div>
+                        )}
+                        {item.sugestaoClassificacao?.statusRevisao === StatusRevisaoClassificacao.CONFIRMADA && (
+                          <div className="mb-2 flex items-center gap-1.5 text-[10px] font-medium text-emerald-700 bg-emerald-50 border border-emerald-200/80 px-2 py-0.5 rounded-md w-fit">
+                            <span>✓ Encaminhamento confirmado</span>
+                          </div>
+                        )}
+                        {item.sugestaoClassificacao?.statusRevisao === StatusRevisaoClassificacao.ALTERADA && (
+                          <div className="mb-2 flex items-center gap-1.5 text-[10px] font-medium text-slate-700 bg-slate-50 border border-slate-200 px-2 py-0.5 rounded-md w-fit">
+                            <span>⇄ Setor redefinido</span>
+                          </div>
+                        )}
+                      </>
                     )}
 
                     <div className="flex items-center justify-between text-[11px] text-slate-500 font-medium">
@@ -533,20 +537,22 @@ export const Demandas_gestor: React.FC = () => {
                     {selecionada.descricao}
                   </p>
 
-                  {/* Sugestão da Classificação Inteligente de Setores (IA) */}
-                  <CardSugestaoClassificador
-                    statusProcessamento={selecionada.status_classificacao}
-                    sugestao={selecionada.sugestaoClassificacao}
-                    setorDefinitivo={selecionada.setor}
-                    ehGestor={perfil.tipo === 'gestor'}
-                    salvando={salvando}
-                    onConfirmarSugestao={(setorSugerido) =>
-                      atualizar(
-                        { setor: setorSugerido },
-                        `Confirmar a sugestão da classificação inteligente e encaminhar a demanda ${selecionada.protocolo} para o setor "${setorSugerido}"?`
-                      )
-                    }
-                  />
+                  {/* Recomendação Técnica de Setor (visível exclusivamente para Gestor) */}
+                  {perfil.tipo === 'gestor' && (
+                    <CardSugestaoClassificador
+                      statusProcessamento={selecionada.status_classificacao}
+                      sugestao={selecionada.sugestaoClassificacao}
+                      setorDefinitivo={selecionada.setor}
+                      ehGestor={perfil.tipo === 'gestor'}
+                      salvando={salvando}
+                      onConfirmarSugestao={(setorSugerido) =>
+                        atualizar(
+                          { setor: setorSugerido },
+                          `Confirmar o setor sugerido e encaminhar a demanda ${selecionada.protocolo} para o setor "${setorSugerido}"?`
+                        )
+                      }
+                    />
+                  )}
 
                   {/* Informações e Foto */}
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4">

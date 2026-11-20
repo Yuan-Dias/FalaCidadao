@@ -1,6 +1,12 @@
 import { describe, it, after } from 'node:test';
 import assert from 'node:assert';
-import { podeAcessarSetor, atualizarDemandaAdmin } from '../../src/services/adminDemandaService.js';
+import {
+    podeAcessarSetor,
+    atualizarDemandaAdmin,
+    sanitizarDemandaParaSecretaria,
+    obterDemandaPorIdAdmin
+} from '../../src/services/adminDemandaService.js';
+import { sanitizarDemandaParaCidadao } from '../../src/controllers/demandaController.js';
 import { StatusProcessamentoClassificacao, StatusRevisaoClassificacao } from '@falacidadao/shared';
 import { db } from '../../src/config/firebase.js';
 import {
@@ -284,6 +290,132 @@ describe('Integração do Classificador - RBAC e Separação de Setor', () => {
             assert.strictEqual(feedbackFinal.statusRevisao, StatusRevisaoClassificacao.CONFIRMADA);
             assert.strictEqual(feedbackFinal.setorDefinitivoAposRevisao, 'Mobilidade Urbana');
             assert.strictEqual(feedbackFinal.setorSugeridoOriginal, 'Mobilidade Urbana');
+        });
+    });
+
+    describe('Restrição de Visibilidade e Sanitização de Payloads (Backend Security)', () => {
+        const demandaExemplo = {
+            id: 'dem-sec-01',
+            protocolo: '2026111222',
+            descricao: 'Buraco grande no asfalto em frente à escola',
+            endereco: 'Rua das Flores, 123',
+            fotoUrl: null,
+            latitude: -23.55,
+            longitude: -46.63,
+            setor: 'Infraestrutura',
+            status: 'PENDENTE',
+            data_criacao: '2026-11-20T10:00:00.000Z',
+            data_atualizacao: '2026-11-20T10:00:00.000Z',
+            status_classificacao: StatusProcessamentoClassificacao.CONCLUIDA,
+            sugestaoClassificacao: {
+                setorSugerido: 'Infraestrutura',
+                score: 0.88,
+                margem: 0.32,
+                alternativas: [{ setor: 'Mobilidade Urbana', score: 0.56 }],
+                statusProcessamento: StatusProcessamentoClassificacao.CONCLUIDA,
+                statusRevisao: StatusRevisaoClassificacao.AGUARDANDO_REVISAO,
+                modeloVersao: 'paraphrase-multilingual-minilm-l12-v2-int8',
+                catalogoVersao: 'v1.0',
+                metodo: 'minilm_hibrido' as const,
+                dataProcessamento: '2026-11-20T10:00:05.000Z'
+            }
+        };
+
+        it('sanitizarDemandaParaSecretaria deve remover status_classificacao e sugestaoClassificacao', () => {
+            const sanitizada = sanitizarDemandaParaSecretaria(demandaExemplo);
+
+            assert.strictEqual(sanitizada.setor, 'Infraestrutura', 'Setor definitivo deve ser preservado');
+            assert.strictEqual(sanitizada.protocolo, '2026111222');
+            assert.strictEqual(sanitizada.descricao, demandaExemplo.descricao);
+            assert.strictEqual('status_classificacao' in sanitizada, false, 'status_classificacao não pode existir no objeto');
+            assert.strictEqual('sugestaoClassificacao' in sanitizada, false, 'sugestaoClassificacao não pode existir no objeto');
+            assert.strictEqual((sanitizada as any).score, undefined);
+            assert.strictEqual((sanitizada as any).margem, undefined);
+        });
+
+        it('sanitizarDemandaParaCidadao deve remover metadados do classificador, CPF cifrado e infraestrutura', () => {
+            const demandaCidadao = {
+                ...demandaExemplo,
+                cpf: '12345678901',
+                cpf_hash: 'hash-secreto-123',
+                cpf_cifrado: 'cifra-secreta-456',
+                tentativas_classificacao: 1,
+                erro_classificacao: null,
+                execution_id: 'exec-xyz',
+                lease_expira_em: '2026-11-20T10:05:00.000Z'
+            };
+
+            const sanitizada = sanitizarDemandaParaCidadao(demandaCidadao as any, '12345678901');
+
+            assert.strictEqual(sanitizada.protocolo, '2026111222');
+            assert.strictEqual(sanitizada.setor, 'Infraestrutura');
+            assert.strictEqual(sanitizada.cpf, '***.***.***-01', 'CPF deve ser mascarado');
+            assert.strictEqual('cpf_hash' in sanitizada, false);
+            assert.strictEqual('cpf_cifrado' in sanitizada, false);
+            assert.strictEqual('status_classificacao' in sanitizada, false);
+            assert.strictEqual('sugestaoClassificacao' in sanitizada, false);
+            assert.strictEqual('tentativas_classificacao' in sanitizada, false);
+            assert.strictEqual('erro_classificacao' in sanitizada, false);
+            assert.strictEqual('execution_id' in sanitizada, false);
+            assert.strictEqual('lease_expira_em' in sanitizada, false);
+        });
+
+        it('obterDemandaPorIdAdmin deve retornar sugestão para gestor e ocultar para secretaria', async () => {
+            const docRef = await db.collection('demandas').add({
+                protocolo: '2026999050',
+                descricao: 'Bueiro entupido na avenida principal',
+                setor: 'Saneamento',
+                status: 'PENDENTE',
+                status_classificacao: StatusProcessamentoClassificacao.CONCLUIDA,
+                sugestaoClassificacao: {
+                    setorSugerido: 'Saneamento',
+                    score: 0.91,
+                    margem: 0.40,
+                    statusProcessamento: StatusProcessamentoClassificacao.CONCLUIDA,
+                    statusRevisao: StatusRevisaoClassificacao.AGUARDANDO_REVISAO,
+                    modeloVersao: 'paraphrase-multilingual-minilm-l12-v2-int8',
+                    catalogoVersao: 'v1.0',
+                    metodo: 'minilm_hibrido',
+                    dataProcessamento: new Date().toISOString()
+                },
+                data_criacao: new Date().toISOString()
+            });
+
+            // 1. Gestor obtendo a demanda:
+            const demandaGestor = await obterDemandaPorIdAdmin(docRef.id, { tipo: 'gestor', setor: null });
+            assert.strictEqual(demandaGestor.setor, 'Saneamento');
+            assert.strictEqual(demandaGestor.status_classificacao, StatusProcessamentoClassificacao.CONCLUIDA);
+            assert.ok(demandaGestor.sugestaoClassificacao);
+            assert.strictEqual(demandaGestor.sugestaoClassificacao?.setorSugerido, 'Saneamento');
+
+            // 2. Secretaria do mesmo setor obtendo a demanda:
+            const demandaSecretaria = await obterDemandaPorIdAdmin(docRef.id, { tipo: 'secretaria', setor: 'Saneamento' });
+            assert.strictEqual(demandaSecretaria.setor, 'Saneamento', 'Secretaria vê setor definitivo');
+            assert.strictEqual('status_classificacao' in demandaSecretaria, false, 'Secretaria NÃO vê status_classificacao');
+            assert.strictEqual('sugestaoClassificacao' in demandaSecretaria, false, 'Secretaria NÃO vê sugestaoClassificacao');
+
+            // 3. Secretaria de outro setor obtendo a demanda: deve receber 403
+            await assert.rejects(
+                async () => {
+                    await obterDemandaPorIdAdmin(docRef.id, { tipo: 'secretaria', setor: 'Saúde' });
+                },
+                (err: any) => {
+                    assert.strictEqual(err.statusCode, 403);
+                    return true;
+                }
+            );
+
+            // 4. Secretaria tentando alterar o setor: deve receber 403
+            await assert.rejects(
+                async () => {
+                    await atualizarDemandaAdmin(docRef.id, { setor: 'Saúde' }, { uid: 'sec-1', email: 'sec@prefeitura.gov.br', tipo: 'secretaria', setor: 'Saneamento' });
+                },
+                (err: any) => {
+                    assert.strictEqual(err.statusCode, 403);
+                    assert.ok(err.message.includes('Somente o gestor pode encaminhar'));
+                    return true;
+                }
+            );
         });
     });
 });

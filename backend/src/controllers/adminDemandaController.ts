@@ -38,7 +38,7 @@ export const listarDemandas = async (req: Request, res: Response, next: NextFunc
             filtros.dataFim = dataFim.trim();
         }
 
-        const { demandas, proximoUltimoId } = await obterTodasDemandas(filtros, ultimoId, limite);
+        const { demandas, proximoUltimoId } = await obterTodasDemandas(filtros, ultimoId, limite, user);
 
         res.status(200).json({
             sucesso: true,

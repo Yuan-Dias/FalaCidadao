@@ -7,6 +7,28 @@ import { mascararCpf } from '../utils/cpfHash.js';
 import logger from '../utils/logger.js';
 import { AppError } from '../utils/AppError.js';
 import { ERROS } from '@falacidadao/shared';
+import type { Demanda } from '../models/demandaModel.js';
+
+/**
+ * Sanitiza o retorno da demanda para o cidadão, removendo dados internos
+ * do classificador inteligente, chaves criptográficas e infraestrutura.
+ */
+export const sanitizarDemandaParaCidadao = (demanda: Demanda, cpfInformado?: string) => {
+    return {
+        id: demanda.id,
+        protocolo: demanda.protocolo,
+        descricao: demanda.descricao,
+        endereco: demanda.endereco,
+        fotoUrl: demanda.fotoUrl ?? null,
+        latitude: demanda.latitude ?? null,
+        longitude: demanda.longitude ?? null,
+        setor: demanda.setor ?? null,
+        status: demanda.status,
+        data_criacao: demanda.data_criacao,
+        data_atualizacao: demanda.data_atualizacao || demanda.data_criacao,
+        cpf: cpfInformado ? mascararCpf(cpfInformado) : (demanda.cpf ? mascararCpf(demanda.cpf) : undefined)
+    };
+};
 
 const obterCpfDaRequisicao = async (req: Request): Promise<string> => {
     const cpfQuery = req.query.cpf;
@@ -56,10 +78,7 @@ export const criarDemanda = async (req: Request, res: Response, next: NextFuncti
             sucesso: true,
             mensagem: 'Demanda registrada com sucesso!',
             protocolo: resultado.protocolo,
-            dados: {
-                ...resultado.demanda,
-                cpf: mascararCpf(cpf)
-            }
+            dados: sanitizarDemandaParaCidadao(resultado.demanda, cpf)
         });
     } catch (error) {
         logger.error('Erro ao criar demanda:', error);
@@ -86,7 +105,7 @@ export const buscarDemanda = async (req: Request, res: Response, next: NextFunct
 
         res.status(200).json({
             sucesso: true,
-            dados: demanda
+            dados: sanitizarDemandaParaCidadao(demanda, cpf)
         });
     } catch (error) {
         logger.error('Erro ao buscar demanda:', error);
@@ -106,7 +125,7 @@ export const listarDemandas = async (req: Request, res: Response, next: NextFunc
             sucesso: true,
             quantidade: demandas.length,
             proximoUltimoId,
-            dados: demandas
+            dados: demandas.map((d) => sanitizarDemandaParaCidadao(d, cpf))
         });
     } catch (error) {
         logger.error('Erro ao listar demandas:', error);

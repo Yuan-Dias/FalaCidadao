@@ -1,5 +1,6 @@
 import type { CredenciaisSessao } from '../models/sessaoModel.js';
 import { AppError } from '../utils/AppError.js';
+import { getSecureTokenBaseUrl, isEmulatorMode } from '../config/firebase.js';
 
 const isObject = (value: unknown): value is Record<string, unknown> =>
     typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -27,15 +28,16 @@ export const validarCredenciaisSessao = (
 export const renovarSessaoFirebase = async (
     refreshToken: string
 ): Promise<CredenciaisSessao> => {
-    const apiKey = process.env.FIREBASE_API_KEY;
+    const apiKey = process.env.FIREBASE_API_KEY || (isEmulatorMode ? 'fake-emulator-api-key' : undefined);
     if (!apiKey) {
         throw new AppError('Configuração da API Key não encontrada.', 500);
     }
 
+    const tokenBaseUrl = getSecureTokenBaseUrl();
     let response: Response;
     try {
         response = await fetch(
-            `https://securetoken.googleapis.com/v1/token?key=${encodeURIComponent(apiKey)}`,
+            `${tokenBaseUrl}/v1/token?key=${encodeURIComponent(apiKey)}`,
             {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/x-www-form-urlencoded' },

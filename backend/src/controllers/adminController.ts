@@ -1,5 +1,5 @@
 import type { Request, Response, NextFunction } from 'express';
-import { db } from '../config/firebase.js';
+import { db, getIdentityToolkitBaseUrl, isEmulatorMode } from '../config/firebase.js';
 import logger from '../utils/logger.js';
 import { AppError } from '../utils/AppError.js';
 import { validarCredenciaisSessao } from '../services/sessaoService.js';
@@ -109,13 +109,14 @@ export const alterarSenha = async (req: Request, res: Response, next: NextFuncti
         }
 
         const email = (req as any).user.email;
-        const apiKey = process.env.FIREBASE_API_KEY;
+        const apiKey = process.env.FIREBASE_API_KEY || (isEmulatorMode ? 'fake-emulator-api-key' : undefined);
         if (!apiKey) {
             throw new AppError('Configuração da API Key não encontrada.', 500);
         }
 
+        const authBaseUrl = getIdentityToolkitBaseUrl();
         const signInResponse = await fetch(
-            `https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=${apiKey}`,
+            `${authBaseUrl}/v1/accounts:signInWithPassword?key=${apiKey}`,
             {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
@@ -133,7 +134,7 @@ export const alterarSenha = async (req: Request, res: Response, next: NextFuncti
         }
 
         const updateResponse = await fetch(
-            `https://identitytoolkit.googleapis.com/v1/accounts:update?key=${apiKey}`,
+            `${authBaseUrl}/v1/accounts:update?key=${apiKey}`,
             {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },

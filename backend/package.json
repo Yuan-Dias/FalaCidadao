@@ -7,8 +7,11 @@
   "main": "dist/server.js",
   "scripts": {
     "dev": "tsx watch src/server.ts",
+    "dev:local": "tsx watch --env-file=.env.emulator src/server.ts",
     "build": "tsc",
     "test": "tsx --test test/**/*.test.ts",
+    "test:local": "tsx --env-file=.env.emulator --test test/**/*.test.ts",
+    "seed:emulator": "tsx --env-file=.env.emulator scripts/seedEmulator.ts",
     "setup:models": "tsx scripts/setupModels.ts",
     "deploy:indexes": "firebase deploy --only firestore:indexes",
     "start": "node dist/server.js"

@@ -21,12 +21,29 @@ export const podeAcessarSetor = (
     setorDemanda: string | null | undefined
 ): boolean => user.tipo === 'gestor' || (!!setorDemanda && setorDemanda === user.setor);
 
+/**
+ * Remove metadados internos da classificação inteligente para usuários que não são gestores (ex.: secretaria).
+ * Garante que secretarias vejam apenas o setor definitivo e dados operacionais, sem dados de IA.
+ */
+export const sanitizarDemandaParaSecretaria = (demanda: AdminDemanda): AdminDemanda => {
+    const { status_classificacao, sugestaoClassificacao, ...resto } = demanda;
+    return resto;
+};
+
 export const obterTodasDemandas = async (
     filtros?: any,
     ultimoId?: string,
-    limite?: number
+    limite?: number,
+    user?: { tipo: string; setor: string | null }
 ): Promise<{ demandas: AdminDemanda[]; proximoUltimoId: string | null }> => {
-    return listarTodasDemandas(filtros, ultimoId, limite);
+    const resultado = await listarTodasDemandas(filtros, ultimoId, limite);
+    if (user && user.tipo !== 'gestor') {
+        return {
+            ...resultado,
+            demandas: resultado.demandas.map(sanitizarDemandaParaSecretaria)
+        };
+    }
+    return resultado;
 };
 
 export const obterDemandaPorIdAdmin = async (
@@ -39,6 +56,9 @@ export const obterDemandaPorIdAdmin = async (
     }
     if (!podeAcessarSetor(user, demanda.setor)) {
         throw new AppError('Acesso não autorizado para demandas de outro setor.', 403);
+    }
+    if (user.tipo !== 'gestor') {
+        return sanitizarDemandaParaSecretaria(demanda);
     }
     return demanda;
 };

@@ -2,7 +2,7 @@ import { db } from '../config/firebase.js';
 import type { AdminDemanda } from '../models/adminDemandaModel.js';
 import { AppError } from '../utils/AppError.js';
 import { normalizarStatus, VARIACOES_STATUS } from '../utils/statusDemanda.js';
-import type { DemandaStatus } from '@falacidadao/shared';
+import type { DemandaStatus, SugestaoClassificacao } from '@falacidadao/shared';
 
 // Status antigo ('Pendente') sai no formato do contrato ('PENDENTE'); desconhecido sai como está.
 const paraAdminDemanda = (doc: FirebaseFirestore.DocumentSnapshot): AdminDemanda => {
@@ -19,6 +19,8 @@ const paraAdminDemanda = (doc: FirebaseFirestore.DocumentSnapshot): AdminDemanda
         status: normalizarStatus(String(data.status ?? '')) ?? data.status,
         data_criacao: data.data_criacao,
         data_atualizacao: data.data_atualizacao ?? null,
+        status_classificacao: data.status_classificacao,
+        sugestaoClassificacao: data.sugestaoClassificacao
     };
 };
 
@@ -83,11 +85,25 @@ export const atualizarDemanda = async (
     await docRef.update(dados);
 };
 
+export interface FeedbackDecisaoBatch {
+    statusRevisao: string;
+    setorDefinitivo: string;
+    revisadoPor: string;
+    justificativa?: string;
+}
+
 export const atualizarDemandaComHistorico = async (
     id: string,
-    atualizacoes: { status?: string; setor?: string; descricao?: string; observacoes?: string },
+    atualizacoes: {
+        status?: string;
+        setor?: string;
+        descricao?: string;
+        observacoes?: string;
+        sugestaoClassificacao?: SugestaoClassificacao;
+    },
     historicoAcoes: string[],
-    autor: string
+    autor: string,
+    feedback?: FeedbackDecisaoBatch
 ): Promise<void> => {
     const docRef = db.collection('demandas').doc(id);
     const docSnap = await docRef.get();
@@ -102,6 +118,7 @@ export const atualizarDemandaComHistorico = async (
     if (atualizacoes.setor !== undefined) dadosLimpos.setor = atualizacoes.setor;
     if (atualizacoes.descricao !== undefined) dadosLimpos.descricao = atualizacoes.descricao;
     if (atualizacoes.observacoes !== undefined) dadosLimpos.observacoes = atualizacoes.observacoes;
+    if (atualizacoes.sugestaoClassificacao !== undefined) dadosLimpos.sugestaoClassificacao = atualizacoes.sugestaoClassificacao;
 
     const agora = new Date().toISOString();
     if (Object.keys(dadosLimpos).length > 0) {
@@ -120,6 +137,19 @@ export const atualizarDemandaComHistorico = async (
             autor_tipo: 'atendente',
             autor_nome: autor
         });
+    }
+
+    // RISCO-04: Sincronização estritamente atômica da auditoria de feedback no mesmo WriteBatch
+    if (feedback) {
+        const feedbackRef = db.collection('classificacoes_feedback').doc(id);
+        batch.set(feedbackRef, {
+            demandaId: id,
+            statusRevisao: feedback.statusRevisao,
+            setorDefinitivoAposRevisao: feedback.setorDefinitivo,
+            revisadoPor: feedback.revisadoPor,
+            dataRevisao: agora,
+            justificativaRevisao: feedback.justificativa || null
+        }, { merge: true });
     }
 
     await batch.commit();

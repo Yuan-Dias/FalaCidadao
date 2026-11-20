@@ -8,11 +8,12 @@ import {
     listarPorCpfHashPaginado
 } from '../repositories/demandaRepository.js';
 import type { Demanda } from '../models/demandaModel.js';
-import { DemandaStatus } from '@falacidadao/shared';
+import { DemandaStatus, StatusProcessamentoClassificacao } from '@falacidadao/shared';
 import { obterProximoProtocolo } from './protocoloService.js';
 import { sugerirSetor } from "./sugestaoSetorService.js";
 import { gerarCpfHash, normalizarCpf } from '../utils/cpfHash.js';
 import { cifrarCpf } from '../utils/cpfCifra.js';
+import { classificadorWorker } from './classificadorWorker.js';
 
 export const registrarDemanda = async (
     cpf: string,
@@ -41,11 +42,16 @@ export const registrarDemanda = async (
         longitude: longitude ?? null,
         setor: setorSugerido,
         status: DemandaStatus.PENDENTE,
+        status_classificacao: StatusProcessamentoClassificacao.PENDENTE,
         data_criacao: dataAtual,
         data_atualizacao: dataAtual
     };
 
     const id = await salvarDemanda(novaDemanda);
+
+    // Dispara a classificação inteligente assíncrona em segundo plano sem bloquear a resposta HTTP
+    classificadorWorker.enfileirarClassificacao(id, descricao, protocolo, setorSugerido);
+
     return { protocolo, demanda: { id, ...novaDemanda } };
 };
 

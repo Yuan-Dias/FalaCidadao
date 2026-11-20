@@ -2,13 +2,18 @@ import {
     listarTodasDemandas,
     atualizarDemandaComHistorico,
     buscarDemandaPorIdAdmin,
-    buscarHistoricoDemandaAdmin
+    buscarHistoricoDemandaAdmin,
+    type FeedbackDecisaoBatch
 } from '../repositories/adminDemandaRepository.js';
 import type { AdminDemanda } from '../models/adminDemandaModel.js';
 import { AppError } from '../utils/AppError.js';
 import logger from '../utils/logger.js';
-import { STATUS_LABEL, type DemandaStatus } from '@falacidadao/shared';
+import { STATUS_LABEL, type DemandaStatus, StatusRevisaoClassificacao, type SugestaoClassificacao } from '@falacidadao/shared';
 import type { UsuarioAutenticado } from '../middleware/authMiddleware.js';
+import {
+    buscarFeedbackPorDemandaId,
+    atualizarDecisaoFeedback
+} from '../repositories/classificacaoFeedbackRepository.js';
 
 /** Gestor acessa tudo; secretaria só demandas do próprio setor (demanda sem setor: só gestor). */
 export const podeAcessarSetor = (
@@ -57,7 +62,7 @@ export const atualizarDemandaAdmin = async (
     atualizacoes: { status?: DemandaStatus; setor?: string },
     user: UsuarioAutenticado
 ): Promise<void> => {
-    await obterDemandaPorIdAdmin(id, user); // 404 / 403 de outro setor
+    const demandaAtual = await obterDemandaPorIdAdmin(id, user); // 404 / 403 de outro setor
     if (atualizacoes.setor !== undefined && user.tipo !== 'gestor') {
         throw new AppError('Somente o gestor pode encaminhar demandas para outro setor.', 403);
     }
@@ -66,7 +71,49 @@ export const atualizarDemandaAdmin = async (
     if (atualizacoes.status) historicoAcoes.push(`Status alterado para "${STATUS_LABEL[atualizacoes.status]}"`);
     if (atualizacoes.setor) historicoAcoes.push(`Encaminhada para o setor "${atualizacoes.setor}"`);
 
+    // Sincronização atômica da decisão administrativa e da auditoria de feedback
+    let sugestaoAtualizada: SugestaoClassificacao | undefined = undefined;
+    let feedbackBatchPayload: FeedbackDecisaoBatch | undefined = undefined;
+
+    if (atualizacoes.setor !== undefined) {
+        let setorSugeridoOrig = demandaAtual.sugestaoClassificacao?.setorSugerido;
+        if (!setorSugeridoOrig) {
+            const fbExistente = await buscarFeedbackPorDemandaId(id);
+            setorSugeridoOrig = fbExistente?.setorSugeridoOriginal ?? null;
+        }
+
+        const statusRevisao = setorSugeridoOrig === atualizacoes.setor
+            ? StatusRevisaoClassificacao.CONFIRMADA
+            : StatusRevisaoClassificacao.ALTERADA;
+
+        feedbackBatchPayload = {
+            statusRevisao,
+            setorDefinitivo: atualizacoes.setor,
+            revisadoPor: user.email
+        };
+
+        if (demandaAtual.sugestaoClassificacao) {
+            sugestaoAtualizada = {
+                ...demandaAtual.sugestaoClassificacao,
+                statusRevisao,
+                revisadoPor: user.email,
+                dataRevisao: new Date().toISOString()
+            };
+        }
+    }
+
     // O histórico é visto pelo cidadão: e-mail do gestor só no log.
     logger.info(`Demanda ${id} atualizada por ${user.email}: ${historicoAcoes.join('; ')}`);
-    await atualizarDemandaComHistorico(id, atualizacoes, historicoAcoes, user.nome ?? 'Prefeitura');
+
+    // RISCO-04: Gravação atômica via WriteBatch (demanda + subcoleção histórico + classificacoes_feedback)
+    await atualizarDemandaComHistorico(
+        id,
+        {
+            ...atualizacoes,
+            ...(sugestaoAtualizada ? { sugestaoClassificacao: sugestaoAtualizada } : {})
+        },
+        historicoAcoes,
+        user.nome ?? 'Prefeitura',
+        feedbackBatchPayload
+    );
 };

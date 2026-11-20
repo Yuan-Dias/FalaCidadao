@@ -1,4 +1,4 @@
-import type { DemandaStatus } from '@falacidadao/shared';
+import type { DemandaStatus, SugestaoClassificacao, StatusProcessamentoClassificacao } from '@falacidadao/shared';
 
 export interface AdminDemanda {
     id: string;
@@ -8,8 +8,12 @@ export interface AdminDemanda {
     fotoUrl: string | null;
     latitude: number | null;
     longitude: number | null;
-    setor: string | null;
+    setor: string | null; // Setor definitivo
     status: DemandaStatus | string;
     data_criacao: string;
     data_atualizacao: string | null;
+
+    // Metadados da classificação inteligente
+    status_classificacao?: StatusProcessamentoClassificacao;
+    sugestaoClassificacao?: SugestaoClassificacao;
 }

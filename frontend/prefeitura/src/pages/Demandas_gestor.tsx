@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { Layout } from '../Layout';
 import { apiFetch } from '../services/sessao';
@@ -11,6 +11,8 @@ import {
 } from '../../../../shared/contracts/classificacaoSetor';
 import { SETORES_MUNICIPAIS } from '../../../../shared/contracts/setores';
 import { CardSugestaoClassificador } from '../components/CardSugestaoClassificador';
+import { MapaDemandasGestor } from '../components/demandas/MapaDemandasGestor';
+import { calcularMetricasLocalizacao } from '../utils/geometriaDemandas';
 
 // Formato devolvido por GET /api/admin/demandas (sem CPF).
 interface Demanda {
@@ -62,6 +64,7 @@ export const Demandas_gestor: React.FC = () => {
   const [dataFim, setDataFim] = useState('');
   const [ordenacao, setOrdenacao] = useState<'mais_recentes' | 'mais_antigos'>('mais_recentes');
   const [mostrarPainelFiltros, setMostrarPainelFiltros] = useState(false);
+  const [modoVisualizacao, setModoVisualizacao] = useState<'lista' | 'mapa'>('lista');
 
   const [demandas, setDemandas] = useState<Demanda[]>([]);
   const [proximo, setProximo] = useState<string | null>(null);
@@ -164,6 +167,11 @@ export const Demandas_gestor: React.FC = () => {
         : a.data_criacao.localeCompare(b.data_criacao)
     );
 
+  const metricasLocalizacao = useMemo(
+    () => calcularMetricasLocalizacao(demandasFiltradas),
+    [demandasFiltradas]
+  );
+
   const renderBadgeStatus = (status: DemandaStatus) => {
     switch (status) {
       case 'PENDENTE':
@@ -262,8 +270,47 @@ export const Demandas_gestor: React.FC = () => {
         {/* ESTRUTURA PRINCIPAL */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
 
-          {/* COLUNA DA ESQUERDA (CARDS) */}
+          {/* COLUNA DA ESQUERDA (CARDS / MAPA) */}
           <div className="lg:col-span-5 space-y-3">
+
+            {/* Alternador de Modo de Visualização */}
+            <div className="flex items-center bg-slate-100 p-1 rounded-xl border border-slate-200">
+              <button
+                type="button"
+                onClick={() => setModoVisualizacao('lista')}
+                className={`flex-1 py-1.5 px-3 rounded-lg text-xs font-bold transition-all flex items-center justify-center gap-2 ${
+                  modoVisualizacao === 'lista'
+                    ? 'bg-white text-slate-900 shadow-sm'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth="2">
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M4 6h16M4 10h16M4 14h16M4 18h16" />
+                </svg>
+                <span>Lista</span>
+                <span className="text-[10px] font-extrabold px-1.5 py-0.2 rounded-full bg-slate-200 text-slate-700">
+                  {demandasFiltradas.length}
+                </span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setModoVisualizacao('mapa')}
+                className={`flex-1 py-1.5 px-3 rounded-lg text-xs font-bold transition-all flex items-center justify-center gap-2 ${
+                  modoVisualizacao === 'mapa'
+                    ? 'bg-white text-[#059669] shadow-sm'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth="2">
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M9 20l-5.447-2.724A1 1 0 013 16.382V5.618a1 1 0 011.447-.894L9 7m0 13l6-3m-6 3V7m6 10l4.553 2.276A1 1 0 0021 18.382V7.618a1 1 0 00-.553-.894L15 4m0 13V4m0 0L9 7" />
+                </svg>
+                <span>Mapa</span>
+                <span className="text-[10px] font-extrabold px-1.5 py-0.2 rounded-full bg-emerald-100 text-emerald-800">
+                  {metricasLocalizacao.comLocalizacao}
+                </span>
+              </button>
+            </div>
 
             {/* Pesquisa e Filtro */}
             <div className="flex items-center gap-2">
@@ -351,19 +398,35 @@ export const Demandas_gestor: React.FC = () => {
             )}
 
             {/* Contador e Ordenação */}
-            <div className="flex items-center justify-between text-xs text-slate-600 font-semibold px-1">
-              <span>Total de {demandasFiltradas.length} demandas</span>
-              <div className="flex items-center gap-1">
-                <span className="text-slate-500 font-medium">Ordenar por:</span>
-                <select
-                  value={ordenacao}
-                  onChange={(e) => setOrdenacao(e.target.value as 'mais_recentes' | 'mais_antigos')}
-                  className="bg-transparent font-black text-slate-900 outline-none cursor-pointer"
-                >
-                  <option value="mais_recentes">Mais recentes</option>
-                  <option value="mais_antigos">Mais antigos</option>
-                </select>
+            <div className="flex flex-wrap items-center justify-between text-xs text-slate-600 font-semibold px-1 gap-2">
+              <div className="flex items-center gap-1.5 flex-wrap">
+                <span>Total: <strong className="text-slate-900">{demandasFiltradas.length}</strong></span>
+                <span className="text-slate-300">•</span>
+                <span className="text-emerald-700 font-bold" title="Demandas com coordenadas GPS válidas">
+                  {metricasLocalizacao.comLocalizacao} no mapa
+                </span>
+                {metricasLocalizacao.semLocalizacao > 0 && (
+                  <>
+                    <span className="text-slate-300">•</span>
+                    <span className="text-slate-500 font-normal" title="Demandas sem coordenadas GPS">
+                      {metricasLocalizacao.semLocalizacao} sem GPS
+                    </span>
+                  </>
+                )}
               </div>
+              {modoVisualizacao === 'lista' && (
+                <div className="flex items-center gap-1">
+                  <span className="text-slate-500 font-medium">Ordenar por:</span>
+                  <select
+                    value={ordenacao}
+                    onChange={(e) => setOrdenacao(e.target.value as 'mais_recentes' | 'mais_antigos')}
+                    className="bg-transparent font-black text-slate-900 outline-none cursor-pointer"
+                  >
+                    <option value="mais_recentes">Mais recentes</option>
+                    <option value="mais_antigos">Mais antigos</option>
+                  </select>
+                </div>
+              )}
             </div>
 
             {aviso && (
@@ -378,94 +441,119 @@ export const Demandas_gestor: React.FC = () => {
             )}
 
             {/* LISTA */}
-            <div className="space-y-2.5 max-h-[610px] overflow-y-auto pr-1">
-              {demandasFiltradas.map((item) => {
-                const isSelected = selecionada?.id === item.id;
-                return (
-                  <div
-                    key={item.id}
-                    role="button"
-                    tabIndex={0}
-                    aria-pressed={isSelected}
-                    onClick={() => setSelecionada(item)}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter' || e.key === ' ') {
-                        e.preventDefault();
-                        setSelecionada(item);
-                      }
-                    }}
-                    className={`p-3.5 rounded-xl border transition-all cursor-pointer relative focus:outline-none focus:ring-2 focus:ring-green-500 ${
-                      isSelected
-                        ? 'bg-[#f0fdf4] border-2 border-[#22c55e] shadow-sm'
-                        : 'bg-white border-slate-200 hover:border-slate-300'
-                    }`}
-                  >
-                    <div className="flex justify-between items-start mb-1.5">
-                      <span className="font-extrabold text-[#059669] text-xs tracking-tight">{item.protocolo}</span>
-                      <span className={`px-2.5 py-0.5 rounded-md text-[11px] font-bold border ${renderBadgeStatus(item.status)}`}>
-                        {rotuloStatus(item.status)}
-                      </span>
-                    </div>
-
-                    <h4 className="font-black text-slate-900 text-xs mb-2 leading-snug line-clamp-1">{item.descricao}</h4>
-
-                    {/* Indicadores de triagem de setor visíveis exclusivamente para gestor */}
-                    {perfil.tipo === 'gestor' && (
-                      <>
-                        {item.sugestaoClassificacao?.statusRevisao === StatusRevisaoClassificacao.AGUARDANDO_REVISAO && item.sugestaoClassificacao.setorSugerido && (
-                          <div className="mb-2 flex items-center gap-1.5 text-[10px] font-bold text-slate-700 bg-slate-100 border border-slate-300 px-2 py-0.5 rounded-md w-fit">
-                            <span className="w-1.5 h-1.5 rounded-full bg-amber-500"></span>
-                            <span>Sugerido: {item.sugestaoClassificacao.setorSugerido}</span>
-                          </div>
-                        )}
-                        {(item.sugestaoClassificacao?.statusRevisao === StatusRevisaoClassificacao.ENCAMINHADA_TRIAGEM_MANUAL || item.status_classificacao === StatusProcessamentoClassificacao.ABSTENCAO) && (
-                          <div className="mb-2 flex items-center gap-1.5 text-[10px] font-medium text-slate-600 bg-slate-100 border border-slate-200 px-2 py-0.5 rounded-md w-fit">
-                            <span>Triagem manual requerida</span>
-                          </div>
-                        )}
-                        {item.sugestaoClassificacao?.statusRevisao === StatusRevisaoClassificacao.CONFIRMADA && (
-                          <div className="mb-2 flex items-center gap-1.5 text-[10px] font-medium text-emerald-700 bg-emerald-50 border border-emerald-200/80 px-2 py-0.5 rounded-md w-fit">
-                            <span>✓ Encaminhamento confirmado</span>
-                          </div>
-                        )}
-                        {item.sugestaoClassificacao?.statusRevisao === StatusRevisaoClassificacao.ALTERADA && (
-                          <div className="mb-2 flex items-center gap-1.5 text-[10px] font-medium text-slate-700 bg-slate-50 border border-slate-200 px-2 py-0.5 rounded-md w-fit">
-                            <span>⇄ Setor redefinido</span>
-                          </div>
-                        )}
-                      </>
-                    )}
-
-                    <div className="flex items-center justify-between text-[11px] text-slate-500 font-medium">
-                      <span className="flex items-center gap-1 min-w-0">
-                        <svg className="w-3.5 h-3.5 text-slate-400 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth="2">
-                          <path strokeLinecap="round" strokeLinejoin="round" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z" />
-                          <path strokeLinecap="round" strokeLinejoin="round" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z" />
-                        </svg>
-                        <span className="truncate">
-                          {item.endereco
-                            ? item.endereco
-                            : (item.latitude !== null && item.longitude !== null
-                                ? `GPS: ${item.latitude.toFixed(4)}, ${item.longitude.toFixed(4)}`
-                                : 'Sem localização informada')}
+            {modoVisualizacao === 'lista' && (
+              <div className="space-y-2.5 max-h-[610px] overflow-y-auto pr-1">
+                {demandasFiltradas.map((item) => {
+                  const isSelected = selecionada?.id === item.id;
+                  return (
+                    <div
+                      key={item.id}
+                      role="button"
+                      tabIndex={0}
+                      aria-pressed={isSelected}
+                      onClick={() => setSelecionada(item)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' || e.key === ' ') {
+                          e.preventDefault();
+                          setSelecionada(item);
+                        }
+                      }}
+                      className={`p-3.5 rounded-xl border transition-all cursor-pointer relative focus:outline-none focus:ring-2 focus:ring-green-500 ${
+                        isSelected
+                          ? 'bg-[#f0fdf4] border-2 border-[#22c55e] shadow-sm'
+                          : 'bg-white border-slate-200 hover:border-slate-300'
+                      }`}
+                    >
+                      <div className="flex justify-between items-start mb-1.5">
+                        <span className="font-extrabold text-[#059669] text-xs tracking-tight">{item.protocolo}</span>
+                        <span className={`px-2.5 py-0.5 rounded-md text-[11px] font-bold border ${renderBadgeStatus(item.status)}`}>
+                          {rotuloStatus(item.status)}
                         </span>
-                      </span>
-                      <span className="flex items-center gap-1 flex-shrink-0">
-                        <svg className="w-3.5 h-3.5 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth="2">
-                          <path strokeLinecap="round" strokeLinejoin="round" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
-                        </svg>
-                        {formatarData(item.data_criacao)}
-                      </span>
-                    </div>
-                  </div>
-                );
-              })}
+                      </div>
 
-              {carregando && <p role="status" className="text-center text-xs text-slate-500 font-medium py-4">Carregando demandas...</p>}
-              {!carregando && !erro && demandasFiltradas.length === 0 && (
-                <p className="text-center text-xs text-slate-500 font-medium py-4">Nenhuma demanda encontrada.</p>
-              )}
-            </div>
+                      <h4 className="font-black text-slate-900 text-xs mb-2 leading-snug line-clamp-1">{item.descricao}</h4>
+
+                      {/* Indicadores de triagem de setor visíveis exclusivamente para gestor */}
+                      {perfil.tipo === 'gestor' && (
+                        <>
+                          {item.sugestaoClassificacao?.statusRevisao === StatusRevisaoClassificacao.AGUARDANDO_REVISAO && item.sugestaoClassificacao.setorSugerido && (
+                            <div className="mb-2 flex items-center gap-1.5 text-[10px] font-bold text-slate-700 bg-slate-100 border border-slate-300 px-2 py-0.5 rounded-md w-fit">
+                              <span className="w-1.5 h-1.5 rounded-full bg-amber-500"></span>
+                              <span>Sugerido: {item.sugestaoClassificacao.setorSugerido}</span>
+                            </div>
+                          )}
+                          {(item.sugestaoClassificacao?.statusRevisao === StatusRevisaoClassificacao.ENCAMINHADA_TRIAGEM_MANUAL || item.status_classificacao === StatusProcessamentoClassificacao.ABSTENCAO) && (
+                            <div className="mb-2 flex items-center gap-1.5 text-[10px] font-medium text-slate-600 bg-slate-100 border border-slate-200 px-2 py-0.5 rounded-md w-fit">
+                              <span>Triagem manual requerida</span>
+                            </div>
+                          )}
+                          {item.sugestaoClassificacao?.statusRevisao === StatusRevisaoClassificacao.CONFIRMADA && (
+                            <div className="mb-2 flex items-center gap-1.5 text-[10px] font-medium text-emerald-700 bg-emerald-50 border border-emerald-200/80 px-2 py-0.5 rounded-md w-fit">
+                              <span>✓ Encaminhamento confirmado</span>
+                            </div>
+                          )}
+                          {item.sugestaoClassificacao?.statusRevisao === StatusRevisaoClassificacao.ALTERADA && (
+                            <div className="mb-2 flex items-center gap-1.5 text-[10px] font-medium text-slate-700 bg-slate-50 border border-slate-200 px-2 py-0.5 rounded-md w-fit">
+                              <span>⇄ Setor redefinido</span>
+                            </div>
+                          )}
+                        </>
+                      )}
+
+                      <div className="flex items-center justify-between text-[11px] text-slate-500 font-medium">
+                        <span className="flex items-center gap-1 min-w-0">
+                          <svg className="w-3.5 h-3.5 text-slate-400 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth="2">
+                            <path strokeLinecap="round" strokeLinejoin="round" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z" />
+                            <path strokeLinecap="round" strokeLinejoin="round" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z" />
+                          </svg>
+                          <span className="truncate">
+                            {item.endereco
+                              ? item.endereco
+                              : (item.latitude !== null && item.longitude !== null
+                                  ? `GPS: ${item.latitude.toFixed(4)}, ${item.longitude.toFixed(4)}`
+                                  : 'Sem localização informada')}
+                          </span>
+                        </span>
+                        <span className="flex items-center gap-1 flex-shrink-0">
+                          <svg className="w-3.5 h-3.5 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth="2">
+                            <path strokeLinecap="round" strokeLinejoin="round" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
+                          </svg>
+                          {formatarData(item.data_criacao)}
+                        </span>
+                      </div>
+                    </div>
+                  );
+                })}
+
+                {carregando && <p role="status" className="text-center text-xs text-slate-500 font-medium py-4">Carregando demandas...</p>}
+                {!carregando && !erro && demandasFiltradas.length === 0 && (
+                  <p className="text-center text-xs text-slate-500 font-medium py-4">Nenhuma demanda encontrada.</p>
+                )}
+              </div>
+            )}
+
+            {/* MAPA */}
+            {modoVisualizacao === 'mapa' && (
+              <div className="space-y-2">
+                <div className="bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-700 flex items-center justify-between">
+                  <span className="font-semibold">
+                    Exibindo <strong>{metricasLocalizacao.comLocalizacao}</strong> de <strong>{demandasFiltradas.length}</strong> demandas carregadas
+                  </span>
+                  {metricasLocalizacao.semLocalizacao > 0 && (
+                    <span className="text-[11px] text-slate-500 font-medium">
+                      ({metricasLocalizacao.semLocalizacao} sem GPS)
+                    </span>
+                  )}
+                </div>
+                <MapaDemandasGestor
+                  demandas={demandasFiltradas}
+                  selecionada={selecionada}
+                  onSelecionarDemanda={(d) => setSelecionada(d as Demanda)}
+                  altura="560px"
+                />
+                {carregando && <p role="status" className="text-center text-xs text-slate-500 font-medium py-2">Carregando mais demandas...</p>}
+              </div>
+            )}
 
             {/* Carregar mais (paginação por cursor do backend) */}
             {proximo && !carregando && (

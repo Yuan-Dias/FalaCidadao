@@ -4,9 +4,7 @@ import { cpfValido, formataCpf } from '../utils/cpf.js';
 import { demandaService } from '../services/demandaService.js';
 import { uploadService } from '../services/uploadService.js';
 import { toastService } from '../services/toast.js';
-import { geocodificacaoService } from '../services/geocodificacaoService.js';
-
-type StatusGps = 'nao_solicitado' | 'obtendo' | 'sucesso' | 'negado' | 'indisponivel';
+import { SeletorLocalizacao, type LocalizacaoConfirmada } from '../components/SeletorLocalizacao.js';
 
 export default function RegistrarDemanda() {
   const navigate = useNavigate();
@@ -17,16 +15,9 @@ export default function RegistrarDemanda() {
     return salvo ? formataCpf(salvo) : '';
   });
   const [descricao, setDescricao] = useState('');
-  const [endereco, setEndereco] = useState('');
-  const [origemEndereco, setOrigemEndereco] = useState<'manual' | 'geocodificacao' | null>(null);
 
-  // Estados de Geolocalização (GPS)
-  const [latitude, setLatitude] = useState<number | null>(null);
-  const [longitude, setLongitude] = useState<number | null>(null);
-  const [accuracy, setAccuracy] = useState<number | null>(null);
-  const [statusGps, setStatusGps] = useState<StatusGps>('nao_solicitado');
-  const [mensagemGps, setMensagemGps] = useState<string | null>(null);
-  const [geocodificando, setGeocodificando] = useState(false);
+  // Localização consolidada confirmada pelo componente SeletorLocalizacao
+  const [localizacao, setLocalizacao] = useState<LocalizacaoConfirmada | null>(null);
 
   const [enviando, setEnviando] = useState(false);
   const [erroCpf, setErroCpf] = useState<string | null>(null);
@@ -57,94 +48,6 @@ export default function RegistrarDemanda() {
       value = value.replace(/(\d{3})(\d{1,2})$/, '$1-$2');
     }
     setCpf(value);
-  };
-
-  /**
-   * Solicita a localização do dispositivo mediante ação explícita do cidadão.
-   * Não presume que a localização atual é da foto e não insere erros no campo de endereço.
-   */
-  const handleSolicitarLocalizacao = () => {
-    if (typeof navigator === 'undefined' || !navigator.geolocation) {
-      setStatusGps('indisponivel');
-      setMensagemGps('Geolocalização não é suportada pelo seu dispositivo ou navegador.');
-      toastService.warning('Geolocalização não é suportada por este dispositivo.');
-      return;
-    }
-
-    setStatusGps('obtendo');
-    setMensagemGps(null);
-
-    navigator.geolocation.getCurrentPosition(
-      async (pos) => {
-        const lat = pos.coords.latitude;
-        const lon = pos.coords.longitude;
-        const acc = typeof pos.coords.accuracy === 'number' ? pos.coords.accuracy : null;
-
-        setLatitude(lat);
-        setLongitude(lon);
-        setAccuracy(acc);
-        setStatusGps('sucesso');
-        setMensagemGps(
-          acc !== null
-            ? `Localização obtida com precisão estimada de ±${Math.round(acc)}m.`
-            : 'Localização obtida com sucesso.'
-        );
-        toastService.success('Localização GPS capturada com sucesso!');
-
-        // Se o cidadão ainda não preencheu o endereço, tenta sugerir via geocodificação reversa
-        if (!endereco.trim() || origemEndereco === 'geocodificacao') {
-          setGeocodificando(true);
-          try {
-            const enderecoSugerido = await geocodificacaoService.obterEnderecoPorCoordenadas(lat, lon);
-            if (enderecoSugerido) {
-              setEndereco(enderecoSugerido);
-              setOrigemEndereco('geocodificacao');
-              toastService.info('Endereço sugerido com base nas coordenadas. Você pode editá-lo se desejar.');
-            }
-          } finally {
-            setGeocodificando(false);
-          }
-        }
-      },
-      (err) => {
-        if (err.code === 1) {
-          // Permissão negada pelo usuário
-          setStatusGps('negado');
-          setMensagemGps('Permissão de localização não concedida. O registro pode continuar normalmente.');
-          toastService.warning('Permissão de GPS negada. Você pode digitar o endereço manualmente se desejar.');
-        } else {
-          // Falha de sinal ou timeout
-          setStatusGps('indisponivel');
-          setMensagemGps('Sinal de GPS indisponível no momento. Você pode continuar ou digitar o endereço.');
-          toastService.warning('Não foi possível obter o sinal GPS no momento.');
-        }
-      },
-      { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 }
-    );
-  };
-
-  /**
-   * Permite ao cidadão remover as coordenadas capturadas.
-   */
-  const handleRemoverLocalizacao = () => {
-    setLatitude(null);
-    setLongitude(null);
-    setAccuracy(null);
-    setStatusGps('nao_solicitado');
-    setMensagemGps(null);
-    if (origemEndereco === 'geocodificacao') {
-      setEndereco('');
-      setOrigemEndereco(null);
-    }
-  };
-
-  /**
-   * Monitora alterações manuais no campo de endereço.
-   */
-  const handleEnderecoChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const val = e.target.value;
-    setEndereco(val);
-    setOrigemEndereco(val.trim().length > 0 ? 'manual' : null);
   };
 
   /**
@@ -206,11 +109,6 @@ export default function RegistrarDemanda() {
       return;
     }
 
-    if (statusGps === 'obtendo') {
-      toastService.warning('Aguarde a obtenção da localização ou cancele antes de enviar.');
-      return;
-    }
-
     const cpfLimpo = cpf.replace(/\D/g, '');
     if (!cpfValido(cpfLimpo)) {
       setErroCpf('Informe um CPF válido para prosseguir.');
@@ -223,20 +121,18 @@ export default function RegistrarDemanda() {
       return;
     }
 
-    const enderecoLimpo = endereco.trim().length > 0 ? endereco.trim() : null;
-
     setEnviando(true);
 
     try {
       const res = await demandaService.criar({
         cpf: cpfLimpo,
         descricao: descricao.trim(),
-        endereco: enderecoLimpo,
-        origem_endereco: enderecoLimpo ? (origemEndereco ?? 'manual') : null,
+        endereco: localizacao?.endereco ?? null,
+        origem_endereco: localizacao?.origem_endereco ?? null,
         fotoUrl: fotoUrl ?? null,
-        latitude,
-        longitude,
-        accuracy,
+        latitude: localizacao?.latitude ?? null,
+        longitude: localizacao?.longitude ?? null,
+        accuracy: localizacao?.accuracy ?? null,
       });
 
       toastService.success('Demanda registrada com sucesso!');
@@ -250,8 +146,6 @@ export default function RegistrarDemanda() {
       setEnviando(false);
     }
   };
-
-  const semLocalizacao = !latitude && !endereco.trim();
 
   return (
     <div className="min-h-screen bg-white flex flex-col items-center px-4 py-4 font-sans antialiased text-slate-800 pb-8">
@@ -338,152 +232,16 @@ export default function RegistrarDemanda() {
             <span className="absolute bottom-2 right-3 text-[11px] text-gray-400">{descricao.length}/500</span>
           </div>
 
-          {/* Seção de Geolocalização (Ação Explícita) */}
-          <div className="flex flex-col gap-1.5">
-            <div className="flex items-center justify-between">
-              <label className="text-[13px] font-bold text-[#0B2341]">Localização geográfica</label>
-              <span className="text-[11px] font-medium text-gray-400">Opcional</span>
-            </div>
-            <p className="text-gray-400 text-[12px] -mt-1">
-              Capture as coordenadas do local atual para facilitar o atendimento.
-            </p>
-
-            {statusGps === 'obtendo' ? (
-              <div className="w-full bg-slate-50 border border-slate-200 rounded-xl p-3.5 flex items-center gap-3">
-                <svg className="w-5 h-5 text-[#288C4E] animate-spin flex-shrink-0" viewBox="0 0 24 24" fill="none">
-                  <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
-                  <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z"></path>
-                </svg>
-                <div className="flex flex-col">
-                  <span className="text-[13px] font-bold text-[#0B2341]">Obtendo coordenadas do dispositivo...</span>
-                  <span className="text-[11px] text-gray-400">Aguardando sinal de satélite ou rede</span>
-                </div>
-              </div>
-            ) : statusGps === 'sucesso' && latitude !== null && longitude !== null ? (
-              <div className="w-full bg-[#F4F9F5] border border-[#E8F3EB] rounded-xl p-3 flex items-start justify-between gap-3">
-                <div className="flex items-start gap-2.5 min-w-0 flex-1">
-                  <div className="w-8 h-8 rounded-lg bg-emerald-100 text-[#288C4E] flex items-center justify-center flex-shrink-0 mt-0.5">
-                    <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="2.5" viewBox="0 0 24 24">
-                      <path strokeLinecap="round" strokeLinejoin="round" d="M15 10.5a3 3 0 11-6 0 3 3 0 016 0z" />
-                      <path strokeLinecap="round" strokeLinejoin="round" d="M19.5 10.5c0 7.142-7.5 11.25-7.5 11.25S4.5 17.642 4.5 10.5a7.5 7.5 0 1115 0z" />
-                    </svg>
-                  </div>
-                  <div className="flex flex-col min-w-0 flex-1">
-                    <div className="flex items-center gap-2">
-                      <span className="text-[11px] font-bold text-[#288C4E] uppercase tracking-wider">Localização capturada</span>
-                      {accuracy !== null && (
-                        <span className="text-[10px] bg-emerald-100/70 text-emerald-800 px-1.5 py-0.2 rounded font-medium">
-                          ±{Math.round(accuracy)}m
-                        </span>
-                      )}
-                    </div>
-                    <span className="text-[11px] text-slate-600 font-mono mt-0.5">
-                      {latitude.toFixed(5)}, {longitude.toFixed(5)}
-                    </span>
-                    {mensagemGps && (
-                      <span className="text-[11px] text-slate-500 mt-0.5">{mensagemGps}</span>
-                    )}
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  onClick={handleRemoverLocalizacao}
-                  disabled={enviando}
-                  className="p-1.5 text-gray-400 hover:text-red-500 rounded-lg cursor-pointer transition-colors focus:outline-none focus:ring-2 focus:ring-red-400"
-                  title="Remover coordenadas"
-                >
-                  <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
-                  </svg>
-                </button>
-              </div>
-            ) : (
-              <div className="flex flex-col gap-2">
-                <button
-                  type="button"
-                  onClick={handleSolicitarLocalizacao}
-                  disabled={enviando}
-                  className="w-full h-[46px] border border-emerald-300 bg-emerald-50/50 hover:bg-emerald-50 active:bg-emerald-100 rounded-xl flex items-center justify-center gap-2 text-[#0B2341] transition-colors cursor-pointer focus:outline-none focus:ring-2 focus:ring-[#288C4E]"
-                >
-                  <svg className="w-4 h-4 text-[#288C4E]" fill="none" stroke="currentColor" strokeWidth="2.5" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" d="M15 10.5a3 3 0 11-6 0 3 3 0 016 0z" />
-                    <path strokeLinecap="round" strokeLinejoin="round" d="M19.5 10.5c0 7.142-7.5 11.25-7.5 11.25S4.5 17.642 4.5 10.5a7.5 7.5 0 1115 0z" />
-                  </svg>
-                  <span className="text-[13px] font-bold">Usar minha localização atual</span>
-                </button>
-
-                {statusGps === 'negado' && (
-                  <div className="bg-amber-50 border border-amber-200 rounded-lg p-2.5 flex items-start gap-2">
-                    <svg className="w-4 h-4 text-amber-600 flex-shrink-0 mt-0.5" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
-                      <path strokeLinecap="round" strokeLinejoin="round" d="M12 9v3.75m9-.75a9 9 0 11-18 0 9 9 0 0118 0zm-9 3.75h.008v.008H12v-.008z" />
-                    </svg>
-                    <span className="text-[11px] text-amber-800 leading-tight">
-                      Permissão negada. Você pode preencher o endereço manualmente abaixo.
-                    </span>
-                  </div>
-                )}
-
-                {statusGps === 'indisponivel' && (
-                  <div className="bg-slate-50 border border-slate-200 rounded-lg p-2.5 flex items-start gap-2">
-                    <svg className="w-4 h-4 text-slate-500 flex-shrink-0 mt-0.5" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
-                      <path strokeLinecap="round" strokeLinejoin="round" d="M12 9v3.75m9-.75a9 9 0 11-18 0 9 9 0 0118 0zm-9 3.75h.008v.008H12v-.008z" />
-                    </svg>
-                    <span className="text-[11px] text-slate-600 leading-tight">
-                      GPS indisponível no momento. O registro pode continuar normalmente.
-                    </span>
-                  </div>
-                )}
-              </div>
-            )}
-          </div>
-
-          {/* Campo de Endereço Textual (Editável pelo Cidadão) */}
-          <div className="flex flex-col gap-1.5">
-            <div className="flex items-center justify-between">
-              <label htmlFor="endereco-field" className="text-[13px] font-bold text-[#0B2341]">
-                Endereço da ocorrência
-              </label>
-              <span className="text-[11px] font-medium text-gray-400">Opcional</span>
-            </div>
-
-            <div className="relative w-full">
-              <input
-                id="endereco-field"
-                type="text"
-                value={endereco}
-                onChange={handleEnderecoChange}
-                placeholder="Ex: Rua das Flores, 123, Centro"
-                disabled={enviando || geocodificando}
-                className="w-full h-[50px] border border-gray-200 rounded-xl px-4 text-[14px] focus:outline-none focus:ring-2 focus:ring-[#288C4E] focus:ring-offset-1 focus:border-[#288C4E] transition-colors"
-              />
-              {geocodificando && (
-                <div className="absolute right-3 top-3.5 flex items-center gap-1.5 text-emerald-600">
-                  <svg className="w-4 h-4 animate-spin" viewBox="0 0 24 24" fill="none">
-                    <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
-                    <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z"></path>
-                  </svg>
-                  <span className="text-[10px] font-medium">Buscando endereço...</span>
-                </div>
-              )}
-            </div>
-
-            {origemEndereco === 'geocodificacao' && (
-              <span className="text-[11px] text-emerald-700 flex items-center gap-1 px-1">
-                <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" d="M4.5 12.75l6 6 9-13.5" />
-                </svg>
-                Endereço sugerido a partir do GPS. Você pode editá-lo caso necessário.
-              </span>
-            )}
-            {origemEndereco === 'manual' && (
-              <span className="text-[11px] text-slate-500 px-1">
-                Endereço informado manualmente.
-              </span>
-            )}
-          </div>
+          {/* Seletor Unificado de Localização (Autocomplete, GPS e Mapa Interativo) */}
+          <SeletorLocalizacao
+            valorInicial={localizacao}
+            onConfirmar={(loc) => setLocalizacao(loc)}
+            onRemover={() => setLocalizacao(null)}
+            desabilitado={enviando}
+          />
 
           {/* Alerta amigável de incentivo caso não haja endereço nem GPS */}
-          {semLocalizacao && (
+          {!localizacao && (
             <div className="bg-slate-50 border border-slate-200 rounded-xl p-3 flex items-start gap-2.5">
               <svg className="w-4 h-4 text-slate-400 flex-shrink-0 mt-0.5" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" d="M11.25 11.25l.041-.02a.75.75 0 011.063.852l-.708 2.836a.75.75 0 001.063.853l.041-.021M21 12a9 9 0 11-18 0 9 9 0 0118 0zm-9-3.75h.008v.008H12V8.25z" />
@@ -586,7 +344,7 @@ export default function RegistrarDemanda() {
           {/* Botão de Envio */}
           <button 
             type="submit" 
-            disabled={enviando || enviandoFoto || statusGps === 'obtendo'}
+            disabled={enviando || enviandoFoto}
             className="w-full bg-[#288C4E] text-white font-bold h-[50px] rounded-xl shadow-sm mt-2 hover:bg-[#1f6d3d] active:bg-[#18532f] focus:outline-none focus:ring-2 focus:ring-[#288C4E] focus:ring-offset-2 transition-all cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed flex items-center justify-center gap-2"
           >
             {enviando ? (

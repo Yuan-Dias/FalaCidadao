@@ -4,6 +4,13 @@ import { Layout } from '../Layout';
 import { apiFetch } from '../services/sessao';
 import { descreverPerfil, usePerfil } from '../RotaProtegida';
 import { DemandaStatus, STATUS_LABEL } from '../../../../shared/contracts/demandaStatus';
+import {
+  StatusProcessamentoClassificacao,
+  StatusRevisaoClassificacao,
+  type SugestaoClassificacao
+} from '../../../../shared/contracts/classificacaoSetor';
+import { SETORES_MUNICIPAIS } from '../../../../shared/contracts/setores';
+import { CardSugestaoClassificador } from '../components/CardSugestaoClassificador';
 
 // Formato devolvido por GET /api/admin/demandas (sem CPF).
 interface Demanda {
@@ -18,6 +25,10 @@ interface Demanda {
   status: DemandaStatus;
   data_criacao: string;
   data_atualizacao: string | null;
+
+  // Classificação Inteligente de Setores (IA)
+  status_classificacao?: StatusProcessamentoClassificacao;
+  sugestaoClassificacao?: SugestaoClassificacao;
 }
 
 // Histórico: formato antigo (acao/autor) e novo (titulo/autor_nome).
@@ -57,8 +68,6 @@ export const Demandas_gestor: React.FC = () => {
   const [selecionada, setSelecionada] = useState<Demanda | null>(null);
   // Guarda de qual demanda é o histórico: troca de seleção não mostra o histórico da anterior. itens null = falhou.
   const [historico, setHistorico] = useState<{ id: string; itens: ItemHistorico[] | null } | null>(null);
-  // shortcut: setores que já existem no banco (dashboard.porSetor); trocar pela lista oficial da triagem quando o Yuan concluir a correção dela.
-  const [setoresVistos, setSetoresVistos] = useState<string[]>([]);
   // Demanda aberta pela Home (?id=...): selecionada assim que a busca dela responder.
   const [searchParams, setSearchParams] = useSearchParams();
   const abrirId = useRef(searchParams.get('id'));
@@ -115,15 +124,6 @@ export const Demandas_gestor: React.FC = () => {
     carregar();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [statusFiltro, setorFiltro, dataInicio, dataFim]);
-
-  useEffect(() => {
-    // Lista de setores para o filtro e para "Encaminhar" (só gestor).
-    if (perfil.tipo !== 'gestor') return;
-    apiFetch('/api/admin/dashboard')
-      .then((r) => r.json())
-      .then((c) => setSetoresVistos(Object.keys(c?.dados?.porSetor ?? {}).filter((s) => s !== 'Sem setor').sort()))
-      .catch(() => setSetoresVistos([]));
-  }, [perfil.tipo]);
 
   useEffect(() => {
     const id = abrirId.current;
@@ -317,7 +317,7 @@ export const Demandas_gestor: React.FC = () => {
                         className="w-full bg-slate-50 border border-slate-300 rounded-lg p-2 text-slate-800 outline-none font-medium"
                       >
                         <option value="">Todos</option>
-                        {setoresVistos.map((s) => (
+                        {SETORES_MUNICIPAIS.map((s) => (
                           <option key={s} value={s}>{s}</option>
                         ))}
                       </select>
@@ -405,7 +405,30 @@ export const Demandas_gestor: React.FC = () => {
                       </span>
                     </div>
 
-                    <h4 className="font-black text-slate-900 text-xs mb-2.5 leading-snug line-clamp-1">{item.descricao}</h4>
+                    <h4 className="font-black text-slate-900 text-xs mb-2 leading-snug line-clamp-1">{item.descricao}</h4>
+
+                    {/* Indicador discreto da Classificação Inteligente de Setores */}
+                    {item.sugestaoClassificacao?.statusRevisao === StatusRevisaoClassificacao.AGUARDANDO_REVISAO && item.sugestaoClassificacao.setorSugerido && (
+                      <div className="mb-2 flex items-center gap-1.5 text-[10px] font-black text-indigo-700 bg-indigo-50 border border-indigo-200/80 px-2 py-0.5 rounded-md w-fit">
+                        <span className="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse"></span>
+                        <span>IA sugere: {item.sugestaoClassificacao.setorSugerido}</span>
+                      </div>
+                    )}
+                    {(item.sugestaoClassificacao?.statusRevisao === StatusRevisaoClassificacao.ENCAMINHADA_TRIAGEM_MANUAL || item.status_classificacao === StatusProcessamentoClassificacao.ABSTENCAO) && (
+                      <div className="mb-2 flex items-center gap-1.5 text-[10px] font-bold text-slate-600 bg-slate-100 border border-slate-200 px-2 py-0.5 rounded-md w-fit">
+                        <span>Triagem manual necessária</span>
+                      </div>
+                    )}
+                    {item.sugestaoClassificacao?.statusRevisao === StatusRevisaoClassificacao.CONFIRMADA && (
+                      <div className="mb-2 flex items-center gap-1.5 text-[10px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200/80 px-2 py-0.5 rounded-md w-fit">
+                        <span>✓ Sugestão confirmada</span>
+                      </div>
+                    )}
+                    {item.sugestaoClassificacao?.statusRevisao === StatusRevisaoClassificacao.ALTERADA && (
+                      <div className="mb-2 flex items-center gap-1.5 text-[10px] font-bold text-blue-700 bg-blue-50 border border-blue-200/80 px-2 py-0.5 rounded-md w-fit">
+                        <span>⇄ Setor redefinido</span>
+                      </div>
+                    )}
 
                     <div className="flex items-center justify-between text-[11px] text-slate-500 font-medium">
                       <span className="flex items-center gap-1 min-w-0">
@@ -509,6 +532,21 @@ export const Demandas_gestor: React.FC = () => {
                   <p className="text-xs text-slate-700 leading-relaxed bg-slate-50/80 p-4 rounded-xl border border-slate-200/80 font-medium whitespace-pre-wrap">
                     {selecionada.descricao}
                   </p>
+
+                  {/* Sugestão da Classificação Inteligente de Setores (IA) */}
+                  <CardSugestaoClassificador
+                    statusProcessamento={selecionada.status_classificacao}
+                    sugestao={selecionada.sugestaoClassificacao}
+                    setorDefinitivo={selecionada.setor}
+                    ehGestor={perfil.tipo === 'gestor'}
+                    salvando={salvando}
+                    onConfirmarSugestao={(setorSugerido) =>
+                      atualizar(
+                        { setor: setorSugerido },
+                        `Confirmar a sugestão da classificação inteligente e encaminhar a demanda ${selecionada.protocolo} para o setor "${setorSugerido}"?`
+                      )
+                    }
+                  />
 
                   {/* Informações e Foto */}
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -630,11 +668,9 @@ export const Demandas_gestor: React.FC = () => {
                         className="bg-slate-50 border border-slate-300 rounded-lg p-2 text-slate-800 font-medium"
                       >
                         <option value="">Encaminhar para o setor...</option>
-                        {setoresVistos
-                          .filter((s) => s !== selecionada.setor)
-                          .map((s) => (
-                            <option key={s} value={s}>{s}</option>
-                          ))}
+                        {SETORES_MUNICIPAIS.map((s) => (
+                          <option key={s} value={s}>{s}</option>
+                        ))}
                       </select>
                       <button
                         disabled={salvando || !setorDestino}

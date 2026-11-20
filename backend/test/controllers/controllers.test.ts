@@ -7,10 +7,9 @@ import { login, recuperarSenha } from '../../src/controllers/authController.js';
 import {
     editarDemanda,
     obterDemanda,
-    obterHistoricoDemandaAdmin,
-    normalizarStatus
+    obterHistoricoDemandaAdmin
 } from '../../src/controllers/adminDemandaController.js';
-import { obterVariacoesStatus } from '../../src/repositories/adminDemandaRepository.js';
+import { normalizarStatus, VARIACOES_STATUS } from '../../src/utils/statusDemanda.js';
 import {
     obterPostagemPorId,
     criarPostagem,
@@ -23,7 +22,13 @@ import { AppError } from '../../src/utils/AppError.js';
 function createMockRes() {
     let statusCode = 200;
     let jsonBody: any = null;
+    const headers = new Map<string, string>();
     const res: any = {
+        setHeader(name: string, value: string) {
+            headers.set(name.toLowerCase(), value);
+            return res;
+        },
+        getHeader: (name: string) => headers.get(name.toLowerCase()),
         status(code: number) {
             statusCode = code;
             return res;
@@ -140,7 +145,11 @@ describe('Controllers & Middlewares - Contratos de Validação e Segurança', ()
         it('login com credenciais válidas deve retornar 200 e token JWT', async () => {
             const originalFetch = globalThis.fetch;
             globalThis.fetch = async () => ({
-                json: async () => ({ idToken: 'token-jwt-valido-123' })
+                json: async () => ({
+                    idToken: 'token-jwt-valido-123',
+                    refreshToken: 'refresh-de-teste',
+                    expiresIn: '3600'
+                })
             }) as any;
 
             try {
@@ -153,7 +162,13 @@ describe('Controllers & Middlewares - Contratos de Validação e Segurança', ()
 
                 assert.strictEqual(erroCapturado, null);
                 assert.strictEqual(res.getStatusCode(), 200);
-                assert.deepStrictEqual(res.getJson(), { sucesso: true, token: 'token-jwt-valido-123' });
+                assert.deepStrictEqual(res.getJson(), {
+                    sucesso: true,
+                    token: 'token-jwt-valido-123',
+                    refreshToken: 'refresh-de-teste',
+                    expiresIn: 3600
+                });
+                assert.strictEqual(res.getHeader('Cache-Control'), 'no-store');
             } finally {
                 globalThis.fetch = originalFetch;
             }
@@ -274,32 +289,44 @@ describe('Controllers & Middlewares - Contratos de Validação e Segurança', ()
     });
 
     describe('adminDemandaController', () => {
-        it('normalizarStatus deve mapear variações de status para os padrões canônicos', () => {
-            assert.strictEqual(normalizarStatus('Em andamento'), 'Em execução');
-            assert.strictEqual(normalizarStatus('em andamento'), 'Em execução');
-            assert.strictEqual(normalizarStatus('em execucao'), 'Em execução');
-            assert.strictEqual(normalizarStatus('Resolvida'), 'Resolvido');
-            assert.strictEqual(normalizarStatus('resolvida'), 'Resolvido');
-            assert.strictEqual(normalizarStatus('concluida'), 'Resolvido');
-            assert.strictEqual(normalizarStatus('Pendente'), 'Pendente');
-            assert.strictEqual(normalizarStatus('registrada'), 'Pendente');
-            assert.strictEqual(normalizarStatus('Em análise'), 'Em análise');
-            assert.strictEqual(normalizarStatus('OutroStatus'), 'OutroStatus');
+        it('normalizarStatus converte grafias antigas e novas para o status do contrato', () => {
+            assert.strictEqual(normalizarStatus('Em andamento'), 'EM_ANDAMENTO');
+            assert.strictEqual(normalizarStatus(' em execucao '), 'EM_ANDAMENTO');
+            assert.strictEqual(normalizarStatus('Resolvida'), 'CONCLUIDA');
+            assert.strictEqual(normalizarStatus('concluida'), 'CONCLUIDA');
+            assert.strictEqual(normalizarStatus('Pendente'), 'PENDENTE');
+            assert.strictEqual(normalizarStatus('PENDENTE'), 'PENDENTE');
+            assert.strictEqual(normalizarStatus('registrada'), 'PENDENTE');
+            assert.strictEqual(normalizarStatus('Em análise'), 'EM_ANALISE');
+            assert.strictEqual(normalizarStatus('cancelado'), 'CANCELADA');
+            assert.strictEqual(normalizarStatus('OutroStatus'), null);
         });
 
-        it('obterVariacoesStatus deve incluir sinônimos legados para compatibilidade com registros antigos', () => {
-            const variacoesExecucao = obterVariacoesStatus('Em andamento');
-            assert.ok(variacoesExecucao.includes('Em andamento'));
-            assert.ok(variacoesExecucao.includes('Em execução'));
-
-            const variacoesResolvido = obterVariacoesStatus('Resolvida');
-            assert.ok(variacoesResolvido.includes('Resolvida'));
-            assert.ok(variacoesResolvido.includes('Resolvido'));
-
-            const variacoesPendente = obterVariacoesStatus('Registrada');
-            assert.ok(variacoesPendente.includes('Registrada'));
-            assert.ok(variacoesPendente.includes('Pendente'));
+        it('VARIACOES_STATUS contém o formato novo e os antigos gravados (contagem do dashboard e filtro)', () => {
+            for (const [canonico, grafias] of Object.entries(VARIACOES_STATUS)) {
+                assert.ok(grafias.includes(canonico), `${canonico} deve estar na própria lista`);
+                assert.ok(grafias.length <= 30, 'Firestore aceita no máximo 30 valores em "in"');
+            }
+            assert.ok(VARIACOES_STATUS.PENDENTE.includes('Pendente'));
+            assert.ok(VARIACOES_STATUS.EM_ANDAMENTO.includes('Em execução'));
+            assert.ok(VARIACOES_STATUS.CONCLUIDA.includes('Resolvido'));
         });
+
+        for (const [nome, body] of [
+            ['sem corpo', undefined],
+            ['status desconhecido', { status: 'abc' }],
+            ['status numérico', { status: 123 }],
+            ['setor vazio', { setor: '   ' }],
+            ['só descrição (não editável pelo painel)', { descricao: 'texto novo' }],
+        ] as const) {
+            it(`editarDemanda recusa com 400 sem gravar: ${nome}`, async () => {
+                const req = { params: { id: 'abc' }, body, user: { tipo: 'gestor', setor: null } } as unknown as Request;
+                let erro: any = null;
+                await editarDemanda(req, createMockRes(), (e) => { erro = e; });
+                assert.ok(erro instanceof AppError);
+                assert.strictEqual(erro.statusCode, 400);
+            });
+        }
 
         it('editarDemanda deve rejeitar requisição com ID inválido ou ausente', async () => {
             const req = { params: { id: '   ' }, body: { status: 'Pendente' } } as unknown as Request;
@@ -324,7 +351,7 @@ describe('Controllers & Middlewares - Contratos de Validação e Segurança', ()
 
             assert.ok(erroCapturado instanceof AppError);
             assert.strictEqual(erroCapturado.statusCode, 400);
-            assert.strictEqual(erroCapturado.message, 'Informe ao menos um campo para atualização (status, setor ou descrição).');
+            assert.strictEqual(erroCapturado.message, 'Informe o status ou o setor.');
         });
 
         it('obterDemanda deve rejeitar ID vazio', async () => {
@@ -464,8 +491,8 @@ describe('Controllers & Middlewares - Contratos de Validação e Segurança', ()
             });
         });
 
-        it('deve usar 500 por padrão para erros não tratados', () => {
-            const erro = new Error('Falha inesperada');
+        it('deve usar 500 e mensagem genérica para erros não tratados (sem vazar detalhes internos)', () => {
+            const erro = new Error('9 FAILED_PRECONDITION: The query requires an index. https://console.firebase.google.com/...');
             const req = { method: 'GET', originalUrl: '/api/teste' } as Request;
             const res = createMockRes();
             const next: NextFunction = () => {};
@@ -476,8 +503,26 @@ describe('Controllers & Middlewares - Contratos de Validação e Segurança', ()
             assert.deepStrictEqual(res.getJson(), {
                 sucesso: false,
                 codigo: 'E_INTERNO',
-                mensagem: 'Falha inesperada',
-                erro: 'Falha inesperada'
+                mensagem: 'Erro interno do servidor.',
+                erro: 'Erro interno do servidor.'
+            });
+        });
+
+        it('erro 4xx não tratado (ex.: JSON malformado) responde "Requisição inválida." e não repassa detalhes', () => {
+            const erro: any = new SyntaxError('Unexpected end of JSON input');
+            erro.statusCode = 400;
+            erro.detalhes = { interno: true };
+            const req = { method: 'POST', originalUrl: '/api/teste' } as Request;
+            const res = createMockRes();
+
+            errorHandler(erro, req, res, () => {});
+
+            assert.strictEqual(res.getStatusCode(), 400);
+            assert.deepStrictEqual(res.getJson(), {
+                sucesso: false,
+                codigo: 'E_REQUISICAO_INVALIDA',
+                mensagem: 'Requisição inválida.',
+                erro: 'Requisição inválida.'
             });
         });
     });

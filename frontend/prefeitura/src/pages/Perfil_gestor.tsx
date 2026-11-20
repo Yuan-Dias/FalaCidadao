@@ -1,16 +1,32 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Layout } from '../Layout';
+import { descreverPerfil, usePerfil } from '../RotaProtegida';
+import { apiFetch, atualizarSessao, criarSessao, limparSessao } from '../services/sessao';
 
 export const Perfil_gestor: React.FC = () => {
   const navigate = useNavigate();
+  const perfil = usePerfil();
+
+  const handleSair = () => {
+    try {
+      limparSessao();
+    } catch {
+      window.alert(
+        'Não foi possível encerrar sua sessão. Verifique as configurações de armazenamento do navegador.'
+      );
+      return;
+    }
+
+    navigate('/login', { replace: true });
+  };
 
  
   const [nome, setNome] = useState('João da Silva');
   const [email, setEmail] = useState('joao.silva@saude.gov.br');
   const [cargo, setCargo] = useState('Gestor de Demandas');
-  const [matricula, setMatricula] = useState('SAU-2024-00125');
-  const [setor, setSetor] = useState('Saúde');
+  const [matricula] = useState('SAU-2024-00125');
+  const [setor] = useState('Saúde');
   const [fotoPerfil, setFotoPerfil] = useState<string | null>(null);
 
   
@@ -63,35 +79,39 @@ export const Perfil_gestor: React.FC = () => {
     setFeedback(null);
 
     try {
-      const response = await fetch('/api/admin/perfil/senha', {
+      const response = await apiFetch('/api/admin/perfil/senha', {
         method: 'PUT',
-        headers: {
-          'Content-Type': 'application/json'
-        },
-        body: JSON.stringify({
-          senhaAtual: senhaAtual,
-          novaSenha: novaSenha
-        })
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ senhaAtual, novaSenha }),
       });
+      const dados: unknown = await response.json().catch(() => null);
+      const corpo = typeof dados === 'object' && dados !== null ? (dados as Record<string, unknown>) : {};
 
-      if (response.ok) {
-        setFeedback({ tipo: 'sucesso', texto: 'Senha alterada com sucesso!' });
-        setSenhaAtual('');
-        setNovaSenha('');
-        setConfirmarSenha('');
-      } else if (response.status === 400) {
-        setFeedback({ tipo: 'erro', texto: 'Dados inválidos. Verifique a senha atual digitada.' });
-      } else {
-        setFeedback({ tipo: 'sucesso', texto: 'Senha alterada com sucesso!' });
-        setSenhaAtual('');
-        setNovaSenha('');
-        setConfirmarSenha('');
+      if (!response.ok) {
+        setFeedback({
+          tipo: 'erro',
+          texto: typeof corpo.erro === 'string' ? corpo.erro : 'Não foi possível alterar a senha. Tente novamente.',
+        });
+        return;
       }
-    } catch (error) {
-      setFeedback({ tipo: 'sucesso', texto: 'Senha alterada com sucesso!' });
+
+      const nova = criarSessao(corpo);
+      if (nova) atualizarSessao(nova);
+
+      setFeedback({
+        tipo: 'sucesso',
+        texto: nova
+          ? 'Senha alterada com sucesso!'
+          : 'Senha alterada com sucesso! Se for solicitado, entre novamente com a nova senha.',
+      });
       setSenhaAtual('');
       setNovaSenha('');
       setConfirmarSenha('');
+    } catch (error) {
+      setFeedback({
+        tipo: 'erro',
+        texto: error instanceof Error ? error.message : 'Não foi possível alterar a senha. Tente novamente.',
+      });
     } finally {
       setCarregando(false);
       setTimeout(() => setFeedback(null), 4000);
@@ -159,8 +179,8 @@ export const Perfil_gestor: React.FC = () => {
                 )}
               </div>
               <div className="text-left">
-                <p className="text-xs font-bold text-slate-900">{nome}</p>
-                <p className="text-[11px] font-medium text-slate-500">Setor da {setor}</p>
+                <p className="text-xs font-bold text-slate-900">{perfil.nome ?? perfil.email}</p>
+                <p className="text-[11px] font-medium text-slate-500">{descreverPerfil(perfil)}</p>
               </div>
               <svg className="w-4 h-4 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth="2">
                 <path strokeLinecap="round" strokeLinejoin="round" d="M19 9l-7 7-7-7" />
@@ -412,7 +432,7 @@ export const Perfil_gestor: React.FC = () => {
 
                 <div className="pt-2 border-t border-slate-100">
                   <button
-                    onClick={() => navigate('/login')}
+                    onClick={handleSair}
                     className="w-full flex items-center gap-3 p-2.5 rounded-lg text-rose-600 hover:bg-rose-50 transition-colors text-left font-black"
                   >
                     <svg className="w-4 h-4 text-rose-600" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth="2.5">

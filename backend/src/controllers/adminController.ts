@@ -2,6 +2,18 @@ import type { Request, Response, NextFunction } from 'express';
 import { db } from '../config/firebase.js';
 import logger from '../utils/logger.js';
 import { AppError } from '../utils/AppError.js';
+import { validarCredenciaisSessao } from '../services/sessaoService.js';
+import { VARIACOES_STATUS } from '../utils/statusDemanda.js';
+
+/** Conta demandas por setor; demanda sem setor entra como "Sem setor". */
+export const contarPorSetor = (setores: Array<string | null | undefined>): Record<string, number> => {
+    const porSetor: Record<string, number> = {};
+    for (const s of setores) {
+        const setor = s || 'Sem setor';
+        porSetor[setor] = (porSetor[setor] ?? 0) + 1;
+    }
+    return porSetor;
+};
 
 export const dashboard = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
@@ -11,7 +23,7 @@ export const dashboard = async (req: Request, res: Response, next: NextFunction)
         const dataFim = req.query.dataFim;
 
         let query: FirebaseFirestore.Query = db.collection('demandas');
-        if (user.tipo === 'secretaria' && user.setor) {
+        if (user.tipo !== 'gestor') {
             query = query.where('setor', '==', user.setor);
         } else if (typeof setorQuery === 'string' && setorQuery !== 'Todos' && setorQuery.trim() !== '') {
             query = query.where('setor', '==', setorQuery.trim());
@@ -25,12 +37,16 @@ export const dashboard = async (req: Request, res: Response, next: NextFunction)
         }
 
         // Agregações nativas com suporte tanto a valores canônicos quanto a documentos legados
-        const [totalSnap, pendentesSnap, emAnaliseSnap, emExecucaoSnap, resolvidasSnap] = await Promise.all([
+        const [totalSnap, pendentesSnap, emAnaliseSnap, emExecucaoSnap, resolvidasSnap, canceladasSnap, setoresSnap] = await Promise.all([
             query.count().get(),
-            query.where('status', 'in', ['Pendente', 'Registrada', 'pendente', 'registrada', 'Aberta', 'aberta']).count().get(),
-            query.where('status', 'in', ['Em análise', 'Em analise', 'em análise', 'em analise']).count().get(),
-            query.where('status', 'in', ['Em execução', 'Em andamento', 'em andamento', 'em execucao', 'Em Execução']).count().get(),
-            query.where('status', 'in', ['Resolvido', 'Resolvida', 'resolvido', 'resolvida', 'Concluída', 'concluida']).count().get(),
+            query.where('status', 'in', VARIACOES_STATUS.PENDENTE).count().get(),
+            query.where('status', 'in', VARIACOES_STATUS.EM_ANALISE).count().get(),
+            query.where('status', 'in', VARIACOES_STATUS.EM_ANDAMENTO).count().get(),
+            query.where('status', 'in', VARIACOES_STATUS.CONCLUIDA).count().get(),
+            query.where('status', 'in', VARIACOES_STATUS.CANCELADA).count().get(),
+            // shortcut: lê o campo setor de cada demanda do filtro (1 leitura por documento);
+            // trocar por count() por setor quando existir a lista oficial de setores da triagem.
+            query.select('setor').get(),
         ]);
 
         const total = totalSnap.data().count;
@@ -38,6 +54,8 @@ export const dashboard = async (req: Request, res: Response, next: NextFunction)
         const emAnalise = emAnaliseSnap.data().count;
         const emExecucao = emExecucaoSnap.data().count;
         const resolvidas = resolvidasSnap.data().count;
+        const canceladas = canceladasSnap.data().count;
+        const porSetor = contarPorSetor(setoresSnap.docs.map((d) => d.get('setor')));
 
         res.json({
             sucesso: true,
@@ -53,6 +71,8 @@ export const dashboard = async (req: Request, res: Response, next: NextFunction)
                 emExecucao,
                 emAndamento: emExecucao,
                 resolvidas,
+                canceladas,
+                porSetor,
             }
         });
     } catch (error) {
@@ -69,6 +89,7 @@ export const obterPerfil = async (req: Request, res: Response, next: NextFunctio
             dados: {
                 uid: user.uid,
                 email: user.email,
+                nome: user.nome,
                 setor: user.setor,
                 tipo: user.tipo
             }
@@ -80,9 +101,10 @@ export const obterPerfil = async (req: Request, res: Response, next: NextFunctio
 };
 
 export const alterarSenha = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+    res.setHeader('Cache-Control', 'no-store');
     try {
-        const { senhaAtual, novaSenha } = req.body;
-        if (!senhaAtual || !novaSenha) {
+        const { senhaAtual, novaSenha } = req.body ?? {};
+        if (typeof senhaAtual !== 'string' || !senhaAtual || typeof novaSenha !== 'string' || !novaSenha) {
             throw new AppError('Senha atual e nova senha são obrigatórias.', 400);
         }
 
@@ -102,7 +124,12 @@ export const alterarSenha = async (req: Request, res: Response, next: NextFuncti
         );
         const signInData = await signInResponse.json();
         if (signInData.error) {
-            throw new AppError('Senha atual incorreta.', 401);
+            const codigo = String(signInData.error.message ?? '');
+            if (codigo.startsWith('TOO_MANY_ATTEMPTS')) {
+                throw new AppError('Muitas tentativas. Aguarde alguns minutos e tente novamente.', 429);
+            }
+            // 400, não 401: o token do gestor é válido; 401 faria o frontend encerrar a sessão.
+            throw new AppError('Senha atual incorreta.', 400);
         }
 
         const updateResponse = await fetch(
@@ -113,16 +140,27 @@ export const alterarSenha = async (req: Request, res: Response, next: NextFuncti
                 body: JSON.stringify({
                     idToken: signInData.idToken,
                     password: novaSenha,
-                    returnSecureToken: false
+                    returnSecureToken: true
                 })
             }
         );
         const updateData = await updateResponse.json();
         if (updateData.error) {
-            throw new AppError('Erro ao alterar senha. Tente uma senha mais forte.', 400);
+            if (String(updateData.error.message ?? '').startsWith('WEAK_PASSWORD')) {
+                throw new AppError('A nova senha é fraca. Use pelo menos 6 caracteres.', 400);
+            }
+            throw new AppError('Não foi possível alterar a senha. Tente novamente.', 502);
         }
 
-        res.json({ sucesso: true, mensagem: 'Senha alterada com sucesso.' });
+        // Trocar a senha invalida o refreshToken antigo no Firebase; devolvemos uma sessão nova.
+        // Neste ponto a senha JÁ foi trocada; uma sessão incompleta não pode virar erro.
+        let sessao = {};
+        try {
+            sessao = validarCredenciaisSessao(updateData.idToken, updateData.refreshToken, updateData.expiresIn);
+        } catch {
+            logger.warn('Senha alterada, mas o provedor não devolveu uma sessão completa.');
+        }
+        res.json({ sucesso: true, mensagem: 'Senha alterada com sucesso.', ...sessao });
     } catch (error) {
         logger.error('Erro ao alterar senha:', error);
         next(error);

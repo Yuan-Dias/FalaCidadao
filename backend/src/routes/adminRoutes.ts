@@ -59,7 +59,7 @@ router.use(authMiddleware);
  *         description: Data final do período
  *     responses:
  *       200:
- *         description: Objeto com contagens (total, pendentes, em análise, etc.)
+ *         description: "Contagens em dados: total, pendentes, emAnalise, emAndamento, resolvidas, canceladas e porSetor ({ setor: quantidade }; secretaria recebe só o próprio setor)"
  */
 router.get('/dashboard', dashboard);
 
@@ -73,7 +73,11 @@ router.get('/dashboard', dashboard);
  *       - bearerAuth: []
  *     responses:
  *       200:
- *         description: Dados do perfil (nome, email, setor, tipo)
+ *         description: Dados do perfil (uid, nome, email, setor, tipo)
+ *       401:
+ *         description: Token ausente ou inválido
+ *       403:
+ *         description: Usuário sem cadastro administrativo, tipo inválido ou secretaria sem setor
  */
 router.get('/perfil', obterPerfil);
 
@@ -99,9 +103,31 @@ router.get('/perfil', obterPerfil);
  *                 type: string
  *     responses:
  *       200:
- *         description: Senha alterada com sucesso
+ *         description: Senha alterada; retorna nova sessão (o refreshToken anterior é invalidado pelo Firebase)
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               required: [sucesso, mensagem, token, refreshToken, expiresIn]
+ *               properties:
+ *                 sucesso:
+ *                   type: boolean
+ *                 mensagem:
+ *                   type: string
+ *                 token:
+ *                   type: string
+ *                 refreshToken:
+ *                   type: string
+ *                 expiresIn:
+ *                   type: number
  *       400:
- *         description: Dados inválidos
+ *         description: Campos ausentes/inválidos, senha atual incorreta ou nova senha fraca
+ *       401:
+ *         description: Token ausente ou inválido
+ *       429:
+ *         description: Muitas tentativas no provedor
+ *       502:
+ *         description: Falha do provedor ao alterar a senha
  */
 router.put('/perfil/senha', alterarSenha);
 

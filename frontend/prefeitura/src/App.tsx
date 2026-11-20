@@ -6,6 +6,7 @@ import DemandasGestor from './pages/Demandas_gestor';
 import PostagensGestor from './pages/Postagens_gestor';
 import RelatoriosGestor from './pages/Relatorios_gestor';
 import PerfilGestor from './pages/Perfil_gestor';
+import RotaProtegida from './RotaProtegida';
 
 
 export default function App() {
@@ -18,12 +19,14 @@ export default function App() {
         <Route path="/recuperar-senha" element={<RecuperarSenha />} />
 
         {/* Rotas da Prefeitura (Gestão) */}
-        <Route path="/home-gestor" element={<HomeGestor />} />
-        <Route path="/demandas-gestor" element={<DemandasGestor />} />
-        <Route path="/postagens-gestor" element={<PostagensGestor />} />
-        <Route path="/relatorios-gestor" element={<RelatoriosGestor />} />
-        <Route path="/perfil-gestor" element={<PerfilGestor />} />
-       
+        <Route element={<RotaProtegida />}>
+          <Route path="/home-gestor" element={<HomeGestor />} />
+          <Route path="/demandas-gestor" element={<DemandasGestor />} />
+          <Route path="/postagens-gestor" element={<PostagensGestor />} />
+          <Route path="/relatorios-gestor" element={<RelatoriosGestor />} />
+          <Route path="/perfil-gestor" element={<PerfilGestor />} />
+        </Route>
+
 
         {/* Redirecionamento caso alguém navegue para /home */}
         <Route path="/home" element={<Navigate to="/home-gestor" replace />} />

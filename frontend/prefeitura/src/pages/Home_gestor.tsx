@@ -1,142 +1,177 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Layout } from '../Layout';
+import { descreverPerfil, usePerfil } from '../RotaProtegida';
+import { apiFetch } from '../services/sessao';
+import { type DemandaStatus, STATUS_LABEL } from '../../../../shared/contracts/demandaStatus';
 
-interface DashboardData {
-  totalDemandas?: number;
-  pendentes?: number;
-  resolvidas?: number;
-  emAndamento?: number;
+// Campos usados de GET /api/admin/dashboard (dentro de "dados").
+interface Dashboard {
+  total: number;
+  pendentes: number;
+  emAnalise: number;
+  emAndamento: number;
+  resolvidas: number;
+  canceladas: number;
+  porSetor: Record<string, number>;
 }
 
-interface Demanda {
+interface DemandaRecente {
+  id: string;
   protocolo: string;
-  titulo: string;
-  categoria: string;
-  bairro: string;
-  data: string;
-  status: 'Pendente' | 'Em andamento' | 'Resolvida';
-  prioridade: 'Alta' | 'Média' | 'Baixa';
+  descricao: string;
+  setor: string | null;
+  endereco: string | null;
+  status: DemandaStatus;
+  data_criacao: string;
 }
+
+const CORES = ['#38bdf8', '#a855f7', '#f97316', '#ec4899', '#22c55e', '#e11d48', '#eab308', '#14b8a6'];
+
+/** Fundo de rosca (conic-gradient) proporcional aos valores; sem dados, círculo cinza. */
+const fatias = (itens: { valor: number; cor: string }[]) => {
+  const total = itens.reduce((s, i) => s + i.valor, 0);
+  if (!total) return '#e2e8f0';
+  let acumulado = 0;
+  return `conic-gradient(${itens
+    .map((i) => {
+      const inicio = (acumulado / total) * 100;
+      acumulado += i.valor;
+      return `${i.cor} ${inicio}% ${(acumulado / total) * 100}%`;
+    })
+    .join(', ')})`;
+};
+
+const porcento = (valor: number, total: number) => (total ? Math.round((valor / total) * 100) : 0);
+
+const corStatus = (status: DemandaStatus) =>
+  status === 'PENDENTE'
+    ? 'bg-amber-50 text-amber-600 border-amber-200'
+    : status === 'CONCLUIDA'
+    ? 'bg-emerald-50 text-emerald-600 border-emerald-200'
+    : status === 'CANCELADA'
+    ? 'bg-slate-100 text-slate-600 border-slate-200'
+    : 'bg-sky-50 text-sky-600 border-sky-200';
+
+// Datas do filtro no horário local, convertidas para UTC (formato gravado no banco).
+const paramsPeriodo = (setor: string, inicio: string, fim: string) => {
+  const q = new URLSearchParams();
+  if (setor) q.set('setor', setor);
+  if (inicio) q.set('dataInicio', new Date(`${inicio}T00:00:00`).toISOString());
+  if (fim) q.set('dataFim', new Date(`${fim}T23:59:59.999`).toISOString());
+  return q;
+};
 
 export const Home_gestor: React.FC = () => {
   const navigate = useNavigate();
-  const [dashboardData, setDashboardData] = useState<DashboardData>({
-    totalDemandas: 128,
-    pendentes: 34,
-    resolvidas: 72,
-    emAndamento: 22
-  });
+  const perfil = usePerfil();
+  const ehGestor = perfil.tipo === 'gestor';
 
-  // Estados dos Filtros
-  const [setorFiltro, setSetorFiltro] = useState('Todos');
+  const [dashboard, setDashboard] = useState<Dashboard | null>(null);
+  const [recentes, setRecentes] = useState<DemandaRecente[] | null>(null);
+  const [erro, setErro] = useState('');
+
+  // Campos do formulário de filtro e o filtro efetivamente aplicado.
+  const [setorFiltro, setSetorFiltro] = useState('');
   const [dataInicio, setDataInicio] = useState('');
   const [dataFim, setDataFim] = useState('');
-
-  // Filtros aplicados para a tabela
-  const [filtrosAtivos, setFiltrosAtivos] = useState({
-    setor: 'Todos',
-    inicio: '',
-    fim: ''
-  });
-
-  const [paginaAtual, setPaginaAtual] = useState(1);
+  const [aplicado, setAplicado] = useState({ setor: '', inicio: '', fim: '' });
   const [itensPorPagina, setItensPorPagina] = useState(5);
+  const [setoresDisponiveis, setSetoresDisponiveis] = useState<string[]>([]);
+  const [tentativa, setTentativa] = useState(0);
+
+  // Número da carga mais recente: resposta de filtro antigo é descartada.
+  const ultimaCarga = useRef(0);
 
   useEffect(() => {
-    const fetchDashboard = async () => {
-      try {
-        const response = await fetch('/api/admin/dashboard');
-        if (response.ok) {
-          const data = await response.json();
-          setDashboardData(data);
-        }
-      } catch (error) {
-        console.error(error);
-      }
-    };
-    fetchDashboard();
-  }, []);
+    const minha = ++ultimaCarga.current;
+    const q = paramsPeriodo(aplicado.setor, aplicado.inicio, aplicado.fim);
+    const lista = new URLSearchParams(q);
+    lista.set('limite', String(itensPorPagina));
 
-  const demandas: Demanda[] = [
-    {
-      protocolo: '#2024-1258',
-      titulo: 'Falta de medicamento na UBS Central',
-      categoria: 'Saúde',
-      bairro: 'Centro',
-      data: '20/05/2024',
-      status: 'Pendente',
-      prioridade: 'Alta'
-    },
-    {
-      protocolo: '#2024-1257',
-      titulo: 'Demora no atendimento da UBS',
-      categoria: 'Saúde',
-      bairro: 'São Pedro',
-      data: '19/05/2024',
-      status: 'Em andamento',
-      prioridade: 'Média'
-    },
-    {
-      protocolo: '#2024-1256',
-      titulo: 'Solicitação de vacinação domiciliar',
-      categoria: 'Saúde',
-      bairro: 'Vila Nova',
-      data: '18/05/2024',
-      status: 'Pendente',
-      prioridade: 'Alta'
-    },
-    {
-      protocolo: '#2024-1254',
-      titulo: 'Melhoria na estrutura da UBS',
-      categoria: 'Saúde',
-      bairro: 'Jardim América',
-      data: '17/05/2024',
-      status: 'Resolvida',
-      prioridade: 'Baixa'
-    }
-  ];
+    Promise.all([apiFetch(`/api/admin/dashboard?${q}`), apiFetch(`/api/admin/demandas?${lista}`)])
+      .then(async ([rd, rl]) => {
+        const [cd, cl] = await Promise.all([rd.json().catch(() => null), rl.json().catch(() => null)]);
+        if (minha !== ultimaCarga.current) return;
+        if (!rd.ok || !cd?.dados || !rl.ok || !Array.isArray(cl?.dados)) {
+          throw new Error(cd?.erro ?? cl?.erro ?? 'Não foi possível carregar os indicadores.');
+        }
+        setDashboard(cd.dados);
+        setRecentes(cl.dados);
+        setErro('');
+        // Lista do filtro de setor: setores que existem no banco (sem filtro de setor aplicado).
+        if (!aplicado.setor) setSetoresDisponiveis(Object.keys(cd.dados.porSetor ?? {}).filter((s) => s !== 'Sem setor').sort());
+      })
+      .catch((e) => {
+        if (minha !== ultimaCarga.current) return;
+        setDashboard(null);
+        setRecentes(null);
+        setErro(e instanceof Error ? e.message : 'Não foi possível carregar os indicadores.');
+      });
+  }, [aplicado, itensPorPagina, tentativa]);
 
   const handleAplicarFiltros = () => {
-    setFiltrosAtivos({
-      setor: setorFiltro,
-      inicio: dataInicio,
-      fim: dataFim
-    });
+    setDashboard(null);
+    setRecentes(null);
+    setAplicado({ setor: ehGestor ? setorFiltro : '', inicio: dataInicio, fim: dataFim });
   };
 
   const handleLimparFiltros = () => {
-    setSetorFiltro('Todos');
+    setSetorFiltro('');
     setDataInicio('');
     setDataFim('');
-    setFiltrosAtivos({
-      setor: 'Todos',
-      inicio: '',
-      fim: ''
-    });
+    setDashboard(null);
+    setRecentes(null);
+    setAplicado({ setor: '', inicio: '', fim: '' });
   };
 
-  // Lógica de filtragem da tabela
-  const demandasFiltradas = demandas.filter((item) => {
-    const matchSetor =
-      filtrosAtivos.setor === 'Todos' ||
-      item.categoria.toLowerCase().includes(filtrosAtivos.setor.toLowerCase());
+  const valor = (n: number | undefined) => (dashboard ? n ?? 0 : '—');
 
-    let matchData = true;
-    if (filtrosAtivos.inicio || filtrosAtivos.fim) {
-      const [dia, mes, ano] = item.data.split('/');
-      const itemDataObj = new Date(`${ano}-${mes}-${dia}`);
+  const statusGrafico = dashboard
+    ? [
+        { rotulo: STATUS_LABEL.PENDENTE, valor: dashboard.pendentes, cor: '#f59e0b' },
+        { rotulo: STATUS_LABEL.EM_ANALISE, valor: dashboard.emAnalise, cor: '#a855f7' },
+        { rotulo: STATUS_LABEL.EM_ANDAMENTO, valor: dashboard.emAndamento, cor: '#0ea5e9' },
+        { rotulo: STATUS_LABEL.CONCLUIDA, valor: dashboard.resolvidas, cor: '#10b981' },
+        { rotulo: STATUS_LABEL.CANCELADA, valor: dashboard.canceladas ?? 0, cor: '#94a3b8' },
+      ]
+    : [];
+  const setorGrafico = dashboard
+    ? Object.entries(dashboard.porSetor ?? {})
+        .sort((a, b) => b[1] - a[1])
+        .map(([rotulo, v], i) => ({ rotulo, valor: v, cor: CORES[i % CORES.length] }))
+    : [];
 
-      if (filtrosAtivos.inicio) {
-        matchData = matchData && itemDataObj >= new Date(filtrosAtivos.inicio);
-      }
-      if (filtrosAtivos.fim) {
-        matchData = matchData && itemDataObj <= new Date(filtrosAtivos.fim);
-      }
-    }
+  const legenda = (itens: { rotulo: string; valor: number; cor: string }[]) => (
+    <div className="space-y-1.5 text-xs w-full">
+      {itens.map((i) => (
+        <div key={i.rotulo} className="flex items-center gap-2">
+          <span className="w-2.5 h-2.5 rounded-full flex-shrink-0" style={{ background: i.cor }}></span>
+          <span className="text-slate-600 font-medium">{i.rotulo}</span>
+          <span className="font-bold ml-auto text-slate-800">
+            {i.valor} ({porcento(i.valor, dashboard?.total ?? 0)}%)
+          </span>
+        </div>
+      ))}
+    </div>
+  );
 
-    return matchSetor && matchData;
-  });
+  const rosca = (itens: { valor: number; cor: string }[]) => (
+    <div
+      className="w-32 h-32 rounded-full relative flex items-center justify-center flex-shrink-0"
+      style={{ background: fatias(itens), borderRadius: '50%' }}
+      aria-hidden="true"
+    >
+      <div className="w-20 h-20 bg-white rounded-full"></div>
+    </div>
+  );
+
+  const cards = [
+    { titulo: 'Total de demandas', sub: ehGestor ? 'Todos os setores' : perfil.setor ?? '', valor: valor(dashboard?.total), cor: 'bg-blue-600', icone: 'M9 17v-2m3 2v-4m3 4v-6m2 10H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z' },
+    { titulo: 'Pendentes', sub: 'Aguardando análise', valor: valor(dashboard?.pendentes), cor: 'bg-amber-500', icone: 'M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z' },
+    { titulo: 'Resolvidas', sub: 'Concluídas', valor: valor(dashboard?.resolvidas), cor: 'bg-emerald-600', icone: 'M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z' },
+    { titulo: 'Em andamento', sub: 'Em execução', valor: valor(dashboard?.emAndamento), cor: 'bg-sky-500', icone: 'M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15' },
+  ];
 
   return (
     <Layout>
@@ -144,7 +179,7 @@ export const Home_gestor: React.FC = () => {
         {/* Cabeçalho superior da página */}
         <header className="flex justify-between items-center bg-white p-6 rounded-xl border border-slate-200 shadow-sm">
           <div>
-            <h1 className="text-2xl font-bold text-slate-900">Bem-vindo, Gestor!</h1>
+            <h1 className="text-2xl font-bold text-slate-900">Bem-vindo, {perfil.nome ?? 'Gestor'}!</h1>
             <p className="text-sm text-slate-500">Visão geral das demandas do seu setor</p>
           </div>
 
@@ -160,15 +195,15 @@ export const Home_gestor: React.FC = () => {
               </span>
             </div>
 
-            <div className="flex items-center gap-3 border-l border-slate-200 pl-6 cursor-pointer">
+            <div className="flex items-center gap-3 border-l border-slate-200 pl-6 cursor-pointer" onClick={() => navigate('/perfil-gestor')}>
               <div className="w-10 h-10 rounded-full bg-slate-200 flex items-center justify-center text-slate-600 font-bold">
                 <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth="2">
                   <path strokeLinecap="round" strokeLinejoin="round" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
                 </svg>
               </div>
               <div className="text-left">
-                <p className="text-sm font-semibold text-slate-800">Marcos Souza</p>
-                <p className="text-xs text-slate-500">Secretaria de Governo</p>
+                <p className="text-sm font-semibold text-slate-800">{perfil.nome ?? perfil.email}</p>
+                <p className="text-xs text-slate-500">{descreverPerfil(perfil)}</p>
               </div>
               <svg className="w-4 h-4 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth="2">
                 <path strokeLinecap="round" strokeLinejoin="round" d="M19 9l-7 7-7-7" />
@@ -177,192 +212,63 @@ export const Home_gestor: React.FC = () => {
           </div>
         </header>
 
-        {/* Cards de Resumo - ÍCONES COM FUNDO SÓLIDO E ÍCONE BRANCO */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
-          <div className="bg-white p-5 rounded-xl border border-slate-200 flex items-center gap-4 shadow-sm">
-            <div className="w-12 h-12 rounded-full bg-blue-600 flex items-center justify-center text-white flex-shrink-0 shadow-sm">
-              <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth="2">
-                <path strokeLinecap="round" strokeLinejoin="round" d="M9 17v-2m3 2v-4m3 4v-6m2 10H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
-              </svg>
-            </div>
-            <div>
-              <span className="text-3xl font-extrabold text-slate-900">
-                {dashboardData.totalDemandas ?? 128}
-              </span>
-              <p className="text-xs font-bold text-slate-700">Total de demandas</p>
-              <p className="text-xs text-slate-400">Todos os setores</p>
-            </div>
-          </div>
-
-          <div className="bg-white p-5 rounded-xl border border-slate-200 flex items-center gap-4 shadow-sm">
-            <div className="w-12 h-12 rounded-full bg-amber-500 flex items-center justify-center text-white flex-shrink-0 shadow-sm">
-              <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth="2">
-                <path strokeLinecap="round" strokeLinejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
-              </svg>
-            </div>
-            <div>
-              <span className="text-3xl font-extrabold text-slate-900">
-                {dashboardData.pendentes ?? 34}
-              </span>
-              <p className="text-xs font-bold text-slate-700">Pendentes</p>
-              <p className="text-xs text-slate-400">Aguardando análise</p>
-            </div>
-          </div>
-
-          <div className="bg-white p-5 rounded-xl border border-slate-200 flex items-center gap-4 shadow-sm">
-            <div className="w-12 h-12 rounded-full bg-emerald-600 flex items-center justify-center text-white flex-shrink-0 shadow-sm">
-              <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth="2">
-                <path strokeLinecap="round" strokeLinejoin="round" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
-              </svg>
-            </div>
-            <div>
-              <span className="text-3xl font-extrabold text-slate-900">
-                {dashboardData.resolvidas ?? 72}
-              </span>
-              <p className="text-xs font-bold text-slate-700">Resolvidas</p>
-              <p className="text-xs text-slate-400">Concluídas</p>
-            </div>
-          </div>
-
-          <div className="bg-white p-5 rounded-xl border border-slate-200 flex items-center gap-4 shadow-sm">
-            <div className="w-12 h-12 rounded-full bg-sky-500 flex items-center justify-center text-white flex-shrink-0 shadow-sm">
-              <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth="2">
-                <path strokeLinecap="round" strokeLinejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
-              </svg>
-            </div>
-            <div>
-              <span className="text-3xl font-extrabold text-slate-900">
-                {dashboardData.emAndamento ?? 22}
-              </span>
-              <p className="text-xs font-bold text-slate-700">Em andamento</p>
-              <p className="text-xs text-slate-400">Em execução</p>
-            </div>
-          </div>
-        </div>
-
-        {/* Gráficos e Métricas */}
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-          <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm flex flex-col justify-between">
-            <h3 className="text-sm font-bold text-slate-800 mb-4">Demandas por setor</h3>
-            <div className="flex items-center justify-between gap-4">
-              <div className="w-32 h-32 rounded-full relative flex items-center justify-center flex-shrink-0"
-                   style={{
-                     background: 'conic-gradient(#38bdf8 0% 35%, #a855f7 35% 60%, #f97316 60% 83%, #ec4899 83% 92%, #e11d48 92% 96%, #22c55e 96% 100%)',
-                     borderRadius: '50%'
-                   }}>
-                <div className="w-20 h-20 bg-white rounded-full"></div>
-              </div>
-              <div className="space-y-1.5 text-xs w-full">
-                <div className="flex items-center gap-2">
-                  <span className="w-2.5 h-2.5 rounded-full bg-sky-400 flex-shrink-0"></span>
-                  <span className="text-slate-600 font-medium">Saúde</span>
-                  <span className="font-bold ml-auto text-slate-800">46 (35%)</span>
-                </div>
-                <div className="flex items-center gap-2">
-                  <span className="w-2.5 h-2.5 rounded-full bg-purple-500 flex-shrink-0"></span>
-                  <span className="text-slate-600 font-medium">Educação</span>
-                  <span className="font-bold ml-auto text-slate-800">34 (25%)</span>
-                </div>
-                <div className="flex items-center gap-2">
-                  <span className="w-2.5 h-2.5 rounded-full bg-orange-500 flex-shrink-0"></span>
-                  <span className="text-slate-600 font-medium">Infraestrutura</span>
-                  <span className="font-bold ml-auto text-slate-800">30 (23%)</span>
-                </div>
-                <div className="flex items-center gap-2">
-                  <span className="w-2.5 h-2.5 rounded-full bg-pink-500 flex-shrink-0"></span>
-                  <span className="text-slate-600 font-medium">Transporte</span>
-                  <span className="font-bold ml-auto text-slate-800">22 (15%)</span>
-                </div>
-                <div className="flex items-center gap-2">
-                  <span className="w-2.5 h-2.5 rounded-full bg-rose-600 flex-shrink-0"></span>
-                  <span className="text-slate-600 font-medium">Lazer</span>
-                  <span className="font-bold ml-auto text-slate-800">13 (9%)</span>
-                </div>
-                <div className="flex items-center gap-2">
-                  <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 flex-shrink-0"></span>
-                  <span className="text-slate-600 font-medium">Cultura</span>
-                  <span className="font-bold ml-auto text-slate-800">10 (7%)</span>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm flex flex-col justify-between">
-            <h3 className="text-sm font-bold text-slate-800 mb-4">Demandas por status</h3>
-            <div className="flex items-center justify-between gap-4">
-              <div className="w-32 h-32 rounded-full relative flex items-center justify-center flex-shrink-0"
-                   style={{
-                     background: 'conic-gradient(#a855f7 0% 37%, #ec4899 37% 55%, #f43f5e 55% 100%)',
-                     borderRadius: '50%'
-                   }}>
-                <div className="w-20 h-20 bg-white rounded-full"></div>
-              </div>
-              <div className="space-y-3 text-xs w-full">
-                <div className="flex items-center gap-2">
-                  <span className="w-2.5 h-2.5 rounded-full bg-purple-500 flex-shrink-0"></span>
-                  <span className="text-slate-600 font-medium">Pendentes</span>
-                  <span className="font-bold ml-auto text-slate-800">35 (37%)</span>
-                </div>
-                <div className="flex items-center gap-2">
-                  <span className="w-2.5 h-2.5 rounded-full bg-pink-500 flex-shrink-0"></span>
-                  <span className="text-slate-600 font-medium">Em andamento</span>
-                  <span className="font-bold ml-auto text-slate-800">12 (18%)</span>
-                </div>
-                <div className="flex items-center gap-2">
-                  <span className="w-2.5 h-2.5 rounded-full bg-rose-500 flex-shrink-0"></span>
-                  <span className="text-slate-600 font-medium">Resolvidas</span>
-                  <span className="font-bold ml-auto text-slate-800">40 (45%)</span>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm flex flex-col justify-between">
-            <h3 className="text-sm font-bold text-slate-800 mb-2">Bairros com mais demandas</h3>
-            <div className="space-y-2 text-xs">
-              <div className="flex items-center justify-between gap-2">
-                <span className="w-24 text-slate-600 font-medium">Centro</span>
-                <div className="flex-1 bg-slate-100 h-2 rounded-full overflow-hidden">
-                  <div className="bg-emerald-500 h-full rounded-full w-[85%]"></div>
-                </div>
-                <span className="font-bold text-slate-800 w-4 text-right">28</span>
-              </div>
-              <div className="flex items-center justify-between gap-2">
-                <span className="w-24 text-slate-600 font-medium">São Pedro</span>
-                <div className="flex-1 bg-slate-100 h-2 rounded-full overflow-hidden">
-                  <div className="bg-emerald-500 h-full rounded-full w-[65%]"></div>
-                </div>
-                <span className="font-bold text-slate-800 w-4 text-right">21</span>
-              </div>
-              <div className="flex items-center justify-between gap-2">
-                <span className="w-24 text-slate-600 font-medium">Vila Nova</span>
-                <div className="flex-1 bg-slate-100 h-2 rounded-full overflow-hidden">
-                  <div className="bg-emerald-500 h-full rounded-full w-[50%]"></div>
-                </div>
-                <span className="font-bold text-slate-800 w-4 text-right">17</span>
-              </div>
-              <div className="flex items-center justify-between gap-2">
-                <span className="w-24 text-slate-600 font-medium">Jardim América</span>
-                <div className="flex-1 bg-slate-100 h-2 rounded-full overflow-hidden">
-                  <div className="bg-emerald-500 h-full rounded-full w-[40%]"></div>
-                </div>
-                <span className="font-bold text-slate-800 w-4 text-right">14</span>
-              </div>
-              <div className="flex items-center justify-between gap-2">
-                <span className="w-24 text-slate-600 font-medium">Santa Clara</span>
-                <div className="flex-1 bg-slate-100 h-2 rounded-full overflow-hidden">
-                  <div className="bg-emerald-500 h-full rounded-full w-[30%]"></div>
-                </div>
-                <span className="font-bold text-slate-800 w-4 text-right">11</span>
-              </div>
-            </div>
-            <button className="text-xs text-sky-600 hover:underline font-semibold mt-2 text-left">
-              Ver todos os bairros
+        {erro && (
+          <div role="alert" className="bg-rose-50 border border-rose-200 text-rose-700 text-sm font-semibold p-4 rounded-xl flex items-center justify-between gap-3">
+            <span>{erro}</span>
+            <button onClick={() => { setErro(''); setTentativa((t) => t + 1); }} className="underline font-bold">
+              Tentar novamente
             </button>
           </div>
+        )}
+
+        {/* Cards de Resumo */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+          {cards.map((c) => (
+            <div key={c.titulo} className="bg-white p-5 rounded-xl border border-slate-200 flex items-center gap-4 shadow-sm">
+              <div className={`w-12 h-12 rounded-full ${c.cor} flex items-center justify-center text-white flex-shrink-0 shadow-sm`}>
+                <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth="2">
+                  <path strokeLinecap="round" strokeLinejoin="round" d={c.icone} />
+                </svg>
+              </div>
+              <div>
+                <span className="text-3xl font-extrabold text-slate-900">{c.valor}</span>
+                <p className="text-xs font-bold text-slate-700">{c.titulo}</p>
+                <p className="text-xs text-slate-400">{c.sub}</p>
+              </div>
+            </div>
+          ))}
         </div>
 
-        {/* Filtros Funcionais com Calendário Nativo */}
+        {/* Gráficos */}
+        <div className={`grid grid-cols-1 gap-5 ${ehGestor ? 'md:grid-cols-2' : ''}`}>
+          {ehGestor && (
+            <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
+              <h3 className="text-sm font-bold text-slate-800 mb-4">Demandas por setor</h3>
+              {dashboard ? (
+                <div className="flex items-center justify-between gap-4">
+                  {rosca(setorGrafico)}
+                  {setorGrafico.length ? legenda(setorGrafico) : <p className="text-xs text-slate-400">Nenhuma demanda no período.</p>}
+                </div>
+              ) : (
+                <p role="status" className="text-xs text-slate-400">Carregando...</p>
+              )}
+            </div>
+          )}
+
+          <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
+            <h3 className="text-sm font-bold text-slate-800 mb-4">Demandas por status</h3>
+            {dashboard ? (
+              <div className="flex items-center justify-between gap-4">
+                {rosca(statusGrafico)}
+                {legenda(statusGrafico)}
+              </div>
+            ) : (
+              <p role="status" className="text-xs text-slate-400">Carregando...</p>
+            )}
+          </div>
+        </div>
+
+        {/* Filtros */}
         <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm space-y-4">
           <div className="flex items-center gap-2 text-slate-800 font-bold text-sm">
             <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth="2">
@@ -372,30 +278,35 @@ export const Home_gestor: React.FC = () => {
           </div>
 
           <div className="flex flex-wrap items-center gap-4">
-            <div className="flex items-center gap-3">
-              <label className="text-xs font-medium text-slate-600 whitespace-nowrap">Filtrar por setor</label>
-              <select
-                value={setorFiltro}
-                onChange={(e) => setSetorFiltro(e.target.value)}
-                className="bg-slate-50 border border-slate-300 rounded-lg text-xs px-3 py-2 text-slate-700 outline-none focus:ring-2 focus:ring-green-500 cursor-pointer"
-              >
-                <option value="Todos">Todos os Setores</option>
-                <option value="Saúde">Setor da Saúde</option>
-                <option value="Educação">Setor da Educação</option>
-                <option value="Infraestrutura">Setor de Infraestrutura</option>
-              </select>
-            </div>
+            {ehGestor && (
+              <div className="flex items-center gap-3">
+                <label htmlFor="home-filtro-setor" className="text-xs font-medium text-slate-600 whitespace-nowrap">Filtrar por setor</label>
+                <select
+                  id="home-filtro-setor"
+                  value={setorFiltro}
+                  onChange={(e) => setSetorFiltro(e.target.value)}
+                  className="bg-slate-50 border border-slate-300 rounded-lg text-xs px-3 py-2 text-slate-700 outline-none focus:ring-2 focus:ring-green-500 cursor-pointer"
+                >
+                  <option value="">Todos os setores</option>
+                  {setoresDisponiveis.map((s) => (
+                    <option key={s} value={s}>{s}</option>
+                  ))}
+                </select>
+              </div>
+            )}
 
             <div className="flex items-center gap-2">
-              <label className="text-xs font-medium text-slate-600 whitespace-nowrap">De</label>
+              <label htmlFor="home-data-inicio" className="text-xs font-medium text-slate-600 whitespace-nowrap">De</label>
               <input
+                id="home-data-inicio"
                 type="date"
                 value={dataInicio}
                 onChange={(e) => setDataInicio(e.target.value)}
                 className="bg-slate-50 border border-slate-300 rounded-lg text-xs px-3 py-1.5 text-slate-700 outline-none focus:ring-2 focus:ring-green-500 cursor-pointer"
               />
-              <label className="text-xs font-medium text-slate-600 whitespace-nowrap ml-1">Até</label>
+              <label htmlFor="home-data-fim" className="text-xs font-medium text-slate-600 whitespace-nowrap ml-1">Até</label>
               <input
+                id="home-data-fim"
                 type="date"
                 value={dataFim}
                 onChange={(e) => setDataFim(e.target.value)}
@@ -426,7 +337,9 @@ export const Home_gestor: React.FC = () => {
         {/* Tabela de Demandas Recentes */}
         <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
           <div className="p-5 border-b border-slate-200">
-            <h3 className="text-sm font-bold text-slate-800">Demandas recentes do seu setor</h3>
+            <h3 className="text-sm font-bold text-slate-800">
+              {ehGestor ? 'Demandas recentes' : 'Demandas recentes do seu setor'}
+            </h3>
           </div>
 
           <div className="overflow-x-auto">
@@ -434,53 +347,36 @@ export const Home_gestor: React.FC = () => {
               <thead className="bg-slate-50 text-slate-700 font-bold border-b border-slate-200">
                 <tr>
                   <th className="p-4">Protocolo</th>
-                  <th className="p-4">Título da demanda</th>
-                  <th className="p-4">Categoria</th>
-                  <th className="p-4">Bairro</th>
+                  <th className="p-4">Descrição</th>
+                  <th className="p-4">Setor</th>
+                  <th className="p-4">Endereço</th>
                   <th className="p-4">Data</th>
                   <th className="p-4">Status</th>
-                  <th className="p-4">Prioridade</th>
-                  <th className="p-4 text-center">Ações</th>
+                  <th className="p-4 text-center">Abrir</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-200">
-                {demandasFiltradas.length > 0 ? (
-                  demandasFiltradas.map((item, index) => (
-                    <tr key={index} className="hover:bg-slate-50 transition-colors">
+                {recentes === null ? (
+                  <tr>
+                    <td colSpan={7} className="p-6 text-center text-slate-400">{erro ? '—' : 'Carregando...'}</td>
+                  </tr>
+                ) : recentes.length > 0 ? (
+                  recentes.map((item) => (
+                    <tr key={item.id} className="hover:bg-slate-50 transition-colors">
                       <td className="p-4 font-bold text-emerald-600">{item.protocolo}</td>
-                      <td className="p-4 font-medium text-slate-800">{item.titulo}</td>
-                      <td className="p-4">{item.categoria}</td>
-                      <td className="p-4">{item.bairro}</td>
-                      <td className="p-4">{item.data}</td>
+                      <td className="p-4 font-medium text-slate-800 max-w-xs truncate">{item.descricao}</td>
+                      <td className="p-4">{item.setor ?? 'Não definido'}</td>
+                      <td className="p-4 max-w-[12rem] truncate">{item.endereco ?? 'Não informado'}</td>
+                      <td className="p-4 whitespace-nowrap">{new Date(item.data_criacao).toLocaleDateString('pt-BR')}</td>
                       <td className="p-4">
-                        <span
-                          className={`px-2.5 py-1 rounded-md text-[11px] font-semibold border ${
-                            item.status === 'Pendente'
-                              ? 'bg-amber-50 text-amber-600 border-amber-200'
-                              : item.status === 'Em andamento'
-                              ? 'bg-sky-50 text-sky-600 border-sky-200'
-                              : 'bg-emerald-50 text-emerald-600 border-emerald-200'
-                          }`}
-                        >
-                          {item.status}
-                        </span>
-                      </td>
-                      <td className="p-4">
-                        <span
-                          className={`px-2.5 py-1 rounded-md text-[11px] font-semibold border ${
-                            item.prioridade === 'Alta'
-                              ? 'bg-rose-50 text-rose-600 border-rose-200'
-                              : item.prioridade === 'Média'
-                              ? 'bg-amber-50 text-amber-600 border-amber-200'
-                              : 'bg-emerald-50 text-emerald-600 border-emerald-200'
-                          }`}
-                        >
-                          {item.prioridade}
+                        <span className={`px-2.5 py-1 rounded-md text-[11px] font-semibold border ${corStatus(item.status)}`}>
+                          {STATUS_LABEL[item.status] ?? item.status}
                         </span>
                       </td>
                       <td className="p-4 text-center">
                         <button
-                          onClick={() => navigate('/demandas-gestor')}
+                          onClick={() => navigate(`/demandas-gestor?id=${encodeURIComponent(item.id)}`)}
+                          aria-label={`Abrir demanda ${item.protocolo}`}
                           className="p-1.5 text-slate-600 border border-slate-200 rounded-lg hover:bg-slate-100 transition-colors inline-flex items-center justify-center"
                         >
                           <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth="2">
@@ -493,7 +389,7 @@ export const Home_gestor: React.FC = () => {
                   ))
                 ) : (
                   <tr>
-                    <td colSpan={8} className="p-6 text-center text-slate-400">
+                    <td colSpan={7} className="p-6 text-center text-slate-400">
                       Nenhuma demanda encontrada com os filtros selecionados.
                     </td>
                   </tr>
@@ -503,46 +399,19 @@ export const Home_gestor: React.FC = () => {
           </div>
 
           <div className="p-4 border-t border-slate-200 flex flex-wrap items-center justify-between gap-4 text-xs text-slate-500">
-            <span>Mostrando {demandasFiltradas.length} demanda(s)</span>
-
-            <div className="flex items-center gap-1">
-              <button
-                onClick={() => setPaginaAtual((prev) => Math.max(prev - 1, 1))}
-                className="p-1.5 border border-slate-200 rounded hover:bg-slate-50"
-              >
-                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth="2">
-                  <path strokeLinecap="round" strokeLinejoin="round" d="M15 19l-7-7 7-7" />
-                </svg>
-              </button>
-              {[1, 2, 3, 4, 5].map((num) => (
-                <button
-                  key={num}
-                  onClick={() => setPaginaAtual(num)}
-                  className={`px-3 py-1 rounded font-medium ${
-                    paginaAtual === num ? 'bg-[#22c55e] text-white' : 'border border-slate-200 hover:bg-slate-50'
-                  }`}
-                >
-                  {num}
-                </button>
-              ))}
-              <button
-                onClick={() => setPaginaAtual((prev) => Math.min(prev + 1, 5))}
-                className="p-1.5 border border-slate-200 rounded hover:bg-slate-50"
-              >
-                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth="2">
-                  <path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" />
-                </svg>
-              </button>
-            </div>
+            <button onClick={() => navigate('/demandas-gestor')} className="text-sky-600 hover:underline font-semibold">
+              Ver todas as demandas
+            </button>
 
             <select
+              aria-label="Quantidade de demandas recentes"
               value={itensPorPagina}
               onChange={(e) => setItensPorPagina(Number(e.target.value))}
               className="bg-white border border-slate-300 rounded-lg px-2 py-1 text-slate-700 outline-none"
             >
-              <option value={5}>5 por página</option>
-              <option value={10}>10 por página</option>
-              <option value={20}>20 por página</option>
+              <option value={5}>5 recentes</option>
+              <option value={10}>10 recentes</option>
+              <option value={20}>20 recentes</option>
             </select>
           </div>
         </div>

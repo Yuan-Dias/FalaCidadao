@@ -1,27 +1,30 @@
 import { db } from '../config/firebase.js';
 import type { AdminDemanda } from '../models/adminDemandaModel.js';
 import { AppError } from '../utils/AppError.js';
+import { normalizarStatus, VARIACOES_STATUS } from '../utils/statusDemanda.js';
+import type { DemandaStatus } from '@falacidadao/shared';
 
-export const obterVariacoesStatus = (status: string): string[] => {
-    const s = status.trim().toLowerCase();
-    if (s === 'em andamento' || s === 'em execução' || s === 'em execucao') {
-        return ['Em execução', 'Em andamento', 'em andamento', 'em execucao', 'Em Execução'];
-    }
-    if (s === 'resolvido' || s === 'resolvida' || s === 'concluída' || s === 'concluida') {
-        return ['Resolvido', 'Resolvida', 'resolvido', 'resolvida', 'Concluída', 'concluida', 'Concluido', 'concluido'];
-    }
-    if (s === 'pendente' || s === 'registrada' || s === 'aberta') {
-        return ['Pendente', 'Registrada', 'pendente', 'registrada', 'Aberta', 'aberta'];
-    }
-    if (s === 'em análise' || s === 'em analise') {
-        return ['Em análise', 'Em analise', 'em análise', 'em analise'];
-    }
-    return [status];
+// Status antigo ('Pendente') sai no formato do contrato ('PENDENTE'); desconhecido sai como está.
+const paraAdminDemanda = (doc: FirebaseFirestore.DocumentSnapshot): AdminDemanda => {
+    const data = doc.data()!;
+    return {
+        id: doc.id,
+        protocolo: data.protocolo,
+        descricao: data.descricao,
+        endereco: data.endereco ?? null,
+        fotoUrl: data.fotoUrl ?? null,
+        latitude: data.latitude ?? null,
+        longitude: data.longitude ?? null,
+        setor: data.setor ?? null,
+        status: normalizarStatus(String(data.status ?? '')) ?? data.status,
+        data_criacao: data.data_criacao,
+        data_atualizacao: data.data_atualizacao ?? null,
+    };
 };
 
 export const listarTodasDemandas = async (
     filtros?: {
-        status?: string;
+        status?: DemandaStatus;
         setor?: string;
         dataInicio?: string;
         dataFim?: string;
@@ -31,14 +34,7 @@ export const listarTodasDemandas = async (
 ): Promise<{ demandas: AdminDemanda[]; proximoUltimoId: string | null }> => {
     let query: FirebaseFirestore.Query = db.collection('demandas');
 
-    if (filtros?.status) {
-        const variacoes = obterVariacoesStatus(filtros.status);
-        if (variacoes.length === 1) {
-            query = query.where('status', '==', variacoes[0]);
-        } else {
-            query = query.where('status', 'in', variacoes);
-        }
-    }
+    if (filtros?.status) query = query.where('status', 'in', VARIACOES_STATUS[filtros.status]);
     if (filtros?.setor) query = query.where('setor', '==', filtros.setor);
     if (filtros?.dataInicio) query = query.where('data_criacao', '>=', filtros.dataInicio);
     if (filtros?.dataFim) query = query.where('data_criacao', '<=', filtros.dataFim);
@@ -57,39 +53,12 @@ export const listarTodasDemandas = async (
     const temMais = snapshot.docs.length > limite;
     const proximoUltimoId = temMais ? docs[docs.length - 1].id : null;
 
-    const demandas: AdminDemanda[] = docs.map(doc => {
-        const data = doc.data();
-        return {
-            id: doc.id,
-            protocolo: data.protocolo,
-            descricao: data.descricao,
-            fotoUrl: data.fotoUrl ?? null,
-            latitude: data.latitude ?? null,
-            longitude: data.longitude ?? null,
-            setor: data.setor ?? null,
-            status: data.status,
-            data_criacao: data.data_criacao,
-        };
-    });
-
-    return { demandas, proximoUltimoId };
+    return { demandas: docs.map(paraAdminDemanda), proximoUltimoId };
 };
 
 export const buscarDemandaPorIdAdmin = async (id: string): Promise<AdminDemanda | null> => {
     const doc = await db.collection('demandas').doc(id).get();
-    if (!doc.exists) return null;
-    const data = doc.data()!;
-    return {
-        id: doc.id,
-        protocolo: data.protocolo,
-        descricao: data.descricao,
-        fotoUrl: data.fotoUrl ?? null,
-        latitude: data.latitude ?? null,
-        longitude: data.longitude ?? null,
-        setor: data.setor ?? null,
-        status: data.status,
-        data_criacao: data.data_criacao,
-    };
+    return doc.exists ? paraAdminDemanda(doc) : null;
 };
 
 export const buscarHistoricoDemandaAdmin = async (id: string): Promise<any[]> => {
@@ -134,17 +103,22 @@ export const atualizarDemandaComHistorico = async (
     if (atualizacoes.descricao !== undefined) dadosLimpos.descricao = atualizacoes.descricao;
     if (atualizacoes.observacoes !== undefined) dadosLimpos.observacoes = atualizacoes.observacoes;
 
+    const agora = new Date().toISOString();
     if (Object.keys(dadosLimpos).length > 0) {
-        batch.update(docRef, dadosLimpos);
+        batch.update(docRef, { ...dadosLimpos, data_atualizacao: agora });
     }
 
-    const agora = new Date().toISOString();
     for (const acao of historicoAcoes) {
         const histRef = docRef.collection('historico').doc();
+        // Formato antigo (acao/autor) + o que o app do cidadão lê (titulo, autor_tipo, autor_nome).
         batch.set(histRef, {
             data: agora,
             acao,
-            autor
+            autor,
+            titulo: acao,
+            descricao: acao,
+            autor_tipo: 'atendente',
+            autor_nome: autor
         });
     }
 

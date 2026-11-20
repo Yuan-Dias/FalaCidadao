@@ -1,255 +1,211 @@
-import React, { useState, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
+import React, { useState, useEffect, useRef } from 'react';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { Layout } from '../Layout';
+import { apiFetch } from '../services/sessao';
+import { descreverPerfil, usePerfil } from '../RotaProtegida';
+import { DemandaStatus, STATUS_LABEL } from '../../../../shared/contracts/demandaStatus';
 
-export interface Demanda {
+// Formato devolvido por GET /api/admin/demandas (sem CPF).
+interface Demanda {
   id: string;
   protocolo: string;
-  titulo: string;
-  categoria: string;
-  bairro: string;
-  data: string;
-  hora?: string;
-  status: 'Pendente' | 'Em andamento' | 'Resolvida';
-  prioridade: 'Alta' | 'Média' | 'Baixa';
   descricao: string;
-  setorResponsavel: string;
-  prazoResposta: string;
-  responsavel: string;
-  anexos: string[];
-  historico: Array<{
-    dataHora: string;
-    autor: string;
-    descricao: string;
-  }>;
-  comentarios: Array<{
-    id: string;
-    autor: string;
-    dataHora: string;
-    texto: string;
-  }>;
+  endereco: string | null;
+  fotoUrl: string | null;
+  latitude: number | null;
+  longitude: number | null;
+  setor: string | null;
+  status: DemandaStatus;
+  data_criacao: string;
+  data_atualizacao: string | null;
 }
+
+// Histórico: formato antigo (acao/autor) e novo (titulo/autor_nome).
+interface ItemHistorico {
+  id: string;
+  data: string;
+  acao?: string;
+  titulo?: string;
+  autor?: string;
+  autor_nome?: string;
+}
+
+const ERRO_CARREGAR = 'Não foi possível carregar as demandas.';
+
+const formatarData = (iso: string | null) =>
+  iso ? new Date(iso).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }) : '—';
+
+// Só exibe imagens com endereço http(s): impede esquemas como javascript: vindos do banco.
+const fotoSegura = (url: string | null) => (url && /^https?:\/\//.test(url) ? url : null);
 
 export const Demandas_gestor: React.FC = () => {
   const navigate = useNavigate();
+  const perfil = usePerfil();
 
   const [busca, setBusca] = useState('');
   const [statusFiltro, setStatusFiltro] = useState('');
-  const [setorFiltro, setSetorFiltro] = useState('Saúde');
+  const [setorFiltro, setSetorFiltro] = useState('');
   const [dataInicio, setDataInicio] = useState('');
   const [dataFim, setDataFim] = useState('');
   const [ordenacao, setOrdenacao] = useState<'mais_recentes' | 'mais_antigos'>('mais_recentes');
   const [mostrarPainelFiltros, setMostrarPainelFiltros] = useState(false);
 
-  const [paginaAtual, setPaginaAtual] = useState(1);
-  const [limite] = useState(20);
+  const [demandas, setDemandas] = useState<Demanda[]>([]);
+  const [proximo, setProximo] = useState<string | null>(null);
+  const [carregando, setCarregando] = useState(true);
+  const [erro, setErro] = useState('');
+  const [selecionada, setSelecionada] = useState<Demanda | null>(null);
+  // Guarda de qual demanda é o histórico: troca de seleção não mostra o histórico da anterior. itens null = falhou.
+  const [historico, setHistorico] = useState<{ id: string; itens: ItemHistorico[] | null } | null>(null);
+  // shortcut: setores que já existem no banco (dashboard.porSetor); trocar pela lista oficial da triagem quando o Yuan concluir a correção dela.
+  const [setoresVistos, setSetoresVistos] = useState<string[]>([]);
+  // Demanda aberta pela Home (?id=...): selecionada assim que a busca dela responder.
+  const [searchParams, setSearchParams] = useSearchParams();
+  const abrirId = useRef(searchParams.get('id'));
+  const [aviso, setAviso] = useState('');
+  // Ações (P12)
+  const [novoStatus, setNovoStatus] = useState('');
+  const [setorDestino, setSetorDestino] = useState('');
+  const [salvando, setSalvando] = useState(false);
+  const [erroAcao, setErroAcao] = useState('');
+  const [recargaHistorico, setRecargaHistorico] = useState(0);
+  // Endereço de foto que falhou ao carregar (arquivo ausente no servidor).
+  const [fotoQuebrada, setFotoQuebrada] = useState<string | null>(null);
 
-  const [novoComentario, setNovoComentario] = useState('');
+  // Número da busca mais recente: resposta de busca antiga (filtro já trocado) é descartada.
+  const ultimaBusca = useRef(0);
 
-  const [demandas, setDemandas] = useState<Demanda[]>([
-    {
-      id: '1',
-      protocolo: '#2024-1258',
-      titulo: 'Falta de medicamento na UBS Central',
-      categoria: 'Medicamentos',
-      bairro: 'Centro',
-      data: '20/05/2024',
-      hora: '10:30',
-      status: 'Pendente',
-      prioridade: 'Alta',
-      descricao:
-        'Pacientes da UBS Central relatam a falta constante do medicamento Losartana 50mg. Isso tem prejudicado o tratamento de hipertensão dos pacientes.',
-      setorResponsavel: 'Saúde',
-      prazoResposta: '27/05/2024',
-      responsavel: 'João da Silva',
-      anexos: [
-        'https://images.unsplash.com/photo-1584308666744-24d5c474f2ae?w=300&auto=format&fit=crop&q=60',
-        'https://images.unsplash.com/photo-1576091160399-112ba8d25d1d?w=300&auto=format&fit=crop&q=60'
-      ],
-      historico: [
-        { dataHora: '20/05/2024 - 10:30', autor: 'Cidadão', descricao: 'Demanda criada pelo cidadão via aplicativo.' },
-        { dataHora: '20/05/2024 - 11:15', autor: 'Sistema', descricao: 'Demanda encaminhada para o setor de Saúde.' },
-        { dataHora: '20/05/2024 - 14:20', autor: 'João da Silva', descricao: 'Demanda recebida pelo responsável do setor.' }
-      ],
-      comentarios: [
-        {
-          id: 'c1',
-          autor: 'João da Silva',
-          dataHora: '20/05/2024 - 14:20',
-          texto: 'Já entramos em contato com o almoxarifado. A previsão de entrega é até 27/05.'
-        }
-      ]
-    },
-    {
-      id: '2',
-      protocolo: '#2024-1257',
-      titulo: 'Demora no atendimento da UBS',
-      categoria: 'Atendimento',
-      bairro: 'São Pedro',
-      data: '19/05/2024',
-      hora: '09:15',
-      status: 'Em andamento',
-      prioridade: 'Média',
-      descricao: 'Longas filas de espera antes da abertura dos portões na UBS São Pedro.',
-      setorResponsavel: 'Saúde',
-      prazoResposta: '25/05/2024',
-      responsavel: 'João da Silva',
-      anexos: [],
-      historico: [{ dataHora: '19/05/2024 - 09:15', autor: 'Cidadão', descricao: 'Demanda aberta no aplicativo.' }],
-      comentarios: []
-    },
-    {
-      id: '3',
-      protocolo: '#2024-1256',
-      titulo: 'Solicitação de vacinação domiciliar',
-      categoria: 'Vacinação',
-      bairro: 'Vila Nova',
-      data: '18/05/2024',
-      hora: '14:00',
-      status: 'Em andamento',
-      prioridade: 'Alta',
-      descricao: 'Paciente acamado necessita de vacinação contra a gripe em domicílio.',
-      setorResponsavel: 'Saúde',
-      prazoResposta: '24/05/2024',
-      responsavel: 'João da Silva',
-      anexos: [],
-      historico: [],
-      comentarios: []
-    },
-    {
-      id: '4',
-      protocolo: '#2024-1255',
-      titulo: 'Falta de médico no posto',
-      categoria: 'Atendimento',
-      bairro: 'Vila Nova',
-      data: '18/05/2024',
-      hora: '11:20',
-      status: 'Em andamento',
-      prioridade: 'Alta',
-      descricao: 'Ausência de clínico geral no turno matutino.',
-      setorResponsavel: 'Saúde',
-      prazoResposta: '23/05/2024',
-      responsavel: 'João da Silva',
-      anexos: [],
-      historico: [],
-      comentarios: []
-    },
-    {
-      id: '5',
-      protocolo: '#2024-1254',
-      titulo: 'Melhoria na estrutura da UBS',
-      categoria: 'Infraestrutura',
-      bairro: 'Jardim América',
-      data: '17/05/2024',
-      hora: '16:45',
-      status: 'Resolvida',
-      prioridade: 'Baixa',
-      descricao: 'Conserto da porta da sala de triagem concluído com sucesso.',
-      setorResponsavel: 'Saúde',
-      prazoResposta: '20/05/2024',
-      responsavel: 'João da Silva',
-      anexos: [],
-      historico: [],
-      comentarios: []
+  const carregar = async (cursor: string | null = null) => {
+    const minha = ++ultimaBusca.current;
+    setCarregando(true);
+    setErro('');
+    if (!cursor) {
+      setDemandas([]);
+      if (!abrirId.current) setSelecionada(null);
+      setProximo(null);
     }
-  ]);
+    try {
+      const q = new URLSearchParams({ limite: '20' });
+      if (statusFiltro) q.set('status', statusFiltro);
+      if (perfil.tipo === 'gestor' && setorFiltro) q.set('setor', setorFiltro);
+      // Sem "Z": a data vale no horário local de quem usa; toISOString converte para UTC (formato do banco).
+      if (dataInicio) q.set('dataInicio', new Date(`${dataInicio}T00:00:00`).toISOString());
+      if (dataFim) q.set('dataFim', new Date(`${dataFim}T23:59:59.999`).toISOString());
+      if (cursor) q.set('ultimoId', cursor);
 
-  const [demandaSelecionada, setDemandaSelecionada] = useState<Demanda>(demandas[2] || demandas[0]);
+      const r = await apiFetch(`/api/admin/demandas?${q}`);
+      const corpo = await r.json().catch(() => null);
+      if (minha !== ultimaBusca.current) return;
+      if (!r.ok || !Array.isArray(corpo?.dados)) throw new Error(corpo?.erro ?? ERRO_CARREGAR);
+
+      const novas: Demanda[] = corpo.dados;
+      setDemandas((atuais) => (cursor ? [...atuais, ...novas] : novas));
+      setProximo(corpo.proximoUltimoId ?? null);
+      if (!cursor) setSelecionada((atual) => atual ?? novas[0] ?? null);
+    } catch (e) {
+      if (minha === ultimaBusca.current) setErro(e instanceof Error ? e.message : ERRO_CARREGAR);
+    } finally {
+      if (minha === ultimaBusca.current) setCarregando(false);
+    }
+  };
 
   useEffect(() => {
-    const fetchDemandasFromApi = async () => {
-      try {
-        const queryParams = new URLSearchParams();
-        if (statusFiltro) queryParams.append('status', statusFiltro);
-        if (setorFiltro) queryParams.append('setor', setorFiltro);
-        if (dataInicio) queryParams.append('dataInicio', dataInicio);
-        if (dataFim) queryParams.append('dataFim', dataFim);
-        queryParams.append('limite', limite.toString());
+    // Buscar dados quando um filtro muda é o uso previsto de um efeito.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    carregar();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [statusFiltro, setorFiltro, dataInicio, dataFim]);
 
-        const response = await fetch(`/api/admin/demandas?${queryParams.toString()}`);
-        if (response.ok) {
-          const data = await response.json();
-          if (Array.isArray(data) && data.length > 0) {
-            setDemandas(data);
-            setDemandaSelecionada(data[0]);
-          }
-        }
-      } catch (error) {
-        console.log('Utilizando mock de dados para demandas.');
-      }
-    };
+  useEffect(() => {
+    // Lista de setores para o filtro e para "Encaminhar" (só gestor).
+    if (perfil.tipo !== 'gestor') return;
+    apiFetch('/api/admin/dashboard')
+      .then((r) => r.json())
+      .then((c) => setSetoresVistos(Object.keys(c?.dados?.porSetor ?? {}).filter((s) => s !== 'Sem setor').sort()))
+      .catch(() => setSetoresVistos([]));
+  }, [perfil.tipo]);
 
-    fetchDemandasFromApi();
-  }, [statusFiltro, setorFiltro, dataInicio, dataFim, limite]);
+  useEffect(() => {
+    const id = abrirId.current;
+    if (!id) return;
+    apiFetch(`/api/admin/demandas/${encodeURIComponent(id)}`)
+      .then(async (r) => {
+        const c = await r.json().catch(() => null);
+        if (r.ok && c?.dados) setSelecionada(c.dados);
+        else setAviso(r.status === 403 ? 'Você não tem acesso a esta demanda.' : 'Demanda não encontrada.');
+      })
+      .catch(() => setAviso('Não foi possível abrir a demanda.'))
+      .finally(() => {
+        abrirId.current = null;
+        setSearchParams({}, { replace: true });
+      });
+  }, [setSearchParams]);
 
-  const demandasFiltradas = demandas.filter((item) => {
-    const matchBusca =
-      item.titulo.toLowerCase().includes(busca.toLowerCase()) ||
-      item.protocolo.toLowerCase().includes(busca.toLowerCase()) ||
-      item.bairro.toLowerCase().includes(busca.toLowerCase());
+  const idSelecionado = selecionada?.id;
+  useEffect(() => {
+    if (!idSelecionado) return;
+    apiFetch(`/api/admin/demandas/${idSelecionado}/historico`)
+      .then(async (r) => {
+        const c = await r.json();
+        setHistorico({ id: idSelecionado, itens: r.ok && Array.isArray(c?.dados) ? c.dados : null });
+      })
+      .catch(() => setHistorico({ id: idSelecionado, itens: null }));
+  }, [idSelecionado, recargaHistorico]);
+  const historicoAtual = historico && historico.id === idSelecionado ? historico : null;
 
-    const matchStatus = !statusFiltro || item.status.toLowerCase() === statusFiltro.toLowerCase();
-    const matchSetor = !setorFiltro || item.setorResponsavel.toLowerCase().includes(setorFiltro.toLowerCase());
+  const termo = busca.trim().toLowerCase();
+  const demandasFiltradas = demandas
+    .filter((d) => !termo || [d.protocolo, d.descricao, d.endereco ?? ''].some((t) => t.toLowerCase().includes(termo)))
+    .sort((a, b) =>
+      ordenacao === 'mais_recentes'
+        ? b.data_criacao.localeCompare(a.data_criacao)
+        : a.data_criacao.localeCompare(b.data_criacao)
+    );
 
-    return matchBusca && matchStatus && matchSetor;
-  });
-
-  const handleAdicionarComentario = () => {
-    if (!novoComentario.trim()) return;
-
-    const comentarioObj = {
-      id: Date.now().toString(),
-      autor: 'João da Silva',
-      dataHora: `${new Date().toLocaleDateString('pt-BR')} - ${new Date().toLocaleTimeString('pt-BR', {
-        hour: '2-digit',
-        minute: '2-digit'
-      })}`,
-      texto: novoComentario
-    };
-
-    const demandaAtualizada = {
-      ...demandaSelecionada,
-      comentarios: [...demandaSelecionada.comentarios, comentarioObj]
-    };
-
-    setDemandaSelecionada(demandaAtualizada);
-    setDemandas((prev) => prev.map((d) => (d.id === demandaAtualizada.id ? demandaAtualizada : d)));
-    setNovoComentario('');
-  };
-
-  const handleAlterarStatus = (novoStatus: 'Pendente' | 'Em andamento' | 'Resolvida') => {
-    const demandaAtualizada = {
-      ...demandaSelecionada,
-      status: novoStatus
-    };
-
-    setDemandaSelecionada(demandaAtualizada);
-    setDemandas((prev) => prev.map((d) => (d.id === demandaAtualizada.id ? demandaAtualizada : d)));
-  };
-
-  const renderBadgeStatus = (status: Demanda['status']) => {
+  const renderBadgeStatus = (status: DemandaStatus) => {
     switch (status) {
-      case 'Pendente':
+      case 'PENDENTE':
         return 'bg-[#fef3c7] text-[#d97706] border-[#fde68a]';
-      case 'Em andamento':
+      case 'EM_ANALISE':
+      case 'EM_ANDAMENTO':
         return 'bg-[#e0f2fe] text-[#0284c7] border-[#93c5fd]';
-      case 'Resolvida':
+      case 'CONCLUIDA':
         return 'bg-[#dcfce7] text-[#16a34a] border-[#86efac]';
       default:
         return 'bg-slate-100 text-slate-700 border-slate-200';
     }
   };
 
-  const renderBadgePrioridade = (prioridade: Demanda['prioridade']) => {
-    switch (prioridade) {
-      case 'Alta':
-        return 'bg-[#ffe4e6] text-[#e11d48] border-[#fecdd3]';
-      case 'Média':
-        return 'bg-[#fef3c7] text-[#d97706] border-[#fde68a]';
-      case 'Baixa':
-        return 'bg-[#dcfce7] text-[#16a34a] border-[#86efac]';
-      default:
-        return 'bg-slate-100 text-slate-700 border-slate-200';
+  const rotuloStatus = (status: DemandaStatus) => STATUS_LABEL[status] ?? status;
+  const foto = fotoSegura(selecionada?.fotoUrl ?? null);
+
+  // Grava no backend (PATCH) e recarrega a demanda e o histórico: a tela mostra o que ficou salvo.
+  const atualizar = async (dados: { status?: string; setor?: string }, confirmacao: string) => {
+    if (!selecionada || !window.confirm(confirmacao)) return;
+    setSalvando(true);
+    setErroAcao('');
+    try {
+      const r = await apiFetch(`/api/admin/demandas/${selecionada.id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(dados),
+      });
+      const corpo = await r.json().catch(() => null);
+      if (!r.ok) throw new Error(corpo?.erro ?? 'Não foi possível atualizar a demanda.');
+
+      const rd = await apiFetch(`/api/admin/demandas/${selecionada.id}`);
+      const atual = await rd.json().catch(() => null);
+      if (rd.ok && atual?.dados) {
+        setSelecionada(atual.dados);
+        setDemandas((lista) => lista.map((d) => (d.id === atual.dados.id ? atual.dados : d)));
+      }
+      setNovoStatus('');
+      setSetorDestino('');
+      setRecargaHistorico((n) => n + 1);
+    } catch (e) {
+      setErroAcao(e instanceof Error ? e.message : 'Não foi possível atualizar a demanda.');
+    } finally {
+      setSalvando(false);
     }
   };
 
@@ -260,7 +216,11 @@ export const Demandas_gestor: React.FC = () => {
         <header className="flex justify-between items-center bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
           <div>
             <h1 className="text-2xl font-black text-slate-900 flex items-center gap-2">
-              Demandas do setor: <span className="text-[#22c55e]">Saúde</span>
+              {perfil.tipo === 'gestor' ? (
+                <>Demandas de <span className="text-[#22c55e]">todos os setores</span></>
+              ) : (
+                <>Demandas do setor: <span className="text-[#22c55e]">{perfil.setor}</span></>
+              )}
             </h1>
             <p className="text-xs font-medium text-slate-500">Gerencie as demandas da sua área</p>
           </div>
@@ -277,7 +237,7 @@ export const Demandas_gestor: React.FC = () => {
               </span>
             </div>
 
-            <div 
+            <div
               onClick={() => navigate('/perfil-gestor')}
               className="flex items-center gap-3 border-l border-slate-200 pl-6 cursor-pointer hover:opacity-80 transition-opacity"
             >
@@ -287,8 +247,8 @@ export const Demandas_gestor: React.FC = () => {
                 </svg>
               </div>
               <div className="text-left">
-                <p className="text-xs font-bold text-slate-900">João da Silva</p>
-                <p className="text-[11px] font-medium text-slate-500">Setor da Saúde</p>
+                <p className="text-xs font-bold text-slate-900">{perfil.nome ?? perfil.email}</p>
+                <p className="text-[11px] font-medium text-slate-500">{descreverPerfil(perfil)}</p>
               </div>
               <svg className="w-4 h-4 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth="2">
                 <path strokeLinecap="round" strokeLinejoin="round" d="M19 9l-7 7-7-7" />
@@ -299,16 +259,16 @@ export const Demandas_gestor: React.FC = () => {
 
         {/* ESTRUTURA PRINCIPAL */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-          
+
           {/* COLUNA DA ESQUERDA (CARDS) */}
           <div className="lg:col-span-5 space-y-3">
-            
+
             {/* Pesquisa e Filtro */}
             <div className="flex items-center gap-2">
               <div className="relative flex-1">
                 <input
                   type="text"
-                  placeholder="Buscar demanda..."
+                  placeholder="Buscar por protocolo, descrição ou endereço..."
                   value={busca}
                   onChange={(e) => setBusca(e.target.value)}
                   className="w-full bg-white border border-slate-300 rounded-xl px-4 py-2 text-xs text-slate-800 placeholder-slate-400 outline-none focus:ring-2 focus:ring-green-500 pr-9 font-medium"
@@ -320,6 +280,7 @@ export const Demandas_gestor: React.FC = () => {
 
               <button
                 onClick={() => setMostrarPainelFiltros(!mostrarPainelFiltros)}
+                aria-expanded={mostrarPainelFiltros}
                 className="bg-white border border-slate-300 hover:bg-slate-50 text-slate-800 px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-2 transition-colors shadow-sm"
               >
                 <svg className="w-4 h-4 text-slate-700" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth="2">
@@ -334,37 +295,40 @@ export const Demandas_gestor: React.FC = () => {
               <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm space-y-3 text-xs">
                 <div className="grid grid-cols-2 gap-3">
                   <div>
-                    <label className="block text-slate-700 font-bold mb-1">Status</label>
-                    <select
+                    <label htmlFor="filtro-status" className="block text-slate-700 font-bold mb-1">Status</label>
+                    <select id="filtro-status"
                       value={statusFiltro}
                       onChange={(e) => setStatusFiltro(e.target.value)}
                       className="w-full bg-slate-50 border border-slate-300 rounded-lg p-2 text-slate-800 outline-none font-medium"
                     >
                       <option value="">Todos</option>
-                      <option value="Pendente">Pendente</option>
-                      <option value="Em andamento">Em andamento</option>
-                      <option value="Resolvida">Resolvida</option>
+                      {Object.values(DemandaStatus).map((s) => (
+                        <option key={s} value={s}>{STATUS_LABEL[s]}</option>
+                      ))}
                     </select>
                   </div>
 
-                  <div>
-                    <label className="block text-slate-700 font-bold mb-1">Setor</label>
-                    <select
-                      value={setorFiltro}
-                      onChange={(e) => setSetorFiltro(e.target.value)}
-                      className="w-full bg-slate-50 border border-slate-300 rounded-lg p-2 text-slate-800 outline-none font-medium"
-                    >
-                      <option value="Saúde">Saúde</option>
-                      <option value="Educação">Educação</option>
-                      <option value="Infraestrutura">Infraestrutura</option>
-                    </select>
-                  </div>
+                  {perfil.tipo === 'gestor' && (
+                    <div>
+                      <label htmlFor="filtro-setor" className="block text-slate-700 font-bold mb-1">Setor</label>
+                      <select id="filtro-setor"
+                        value={setorFiltro}
+                        onChange={(e) => setSetorFiltro(e.target.value)}
+                        className="w-full bg-slate-50 border border-slate-300 rounded-lg p-2 text-slate-800 outline-none font-medium"
+                      >
+                        <option value="">Todos</option>
+                        {setoresVistos.map((s) => (
+                          <option key={s} value={s}>{s}</option>
+                        ))}
+                      </select>
+                    </div>
+                  )}
                 </div>
 
                 <div className="grid grid-cols-2 gap-3">
                   <div>
-                    <label className="block text-slate-700 font-bold mb-1">Data Início</label>
-                    <input
+                    <label htmlFor="filtro-data-inicio" className="block text-slate-700 font-bold mb-1">Data Início</label>
+                    <input id="filtro-data-inicio"
                       type="date"
                       value={dataInicio}
                       onChange={(e) => setDataInicio(e.target.value)}
@@ -372,8 +336,8 @@ export const Demandas_gestor: React.FC = () => {
                     />
                   </div>
                   <div>
-                    <label className="block text-slate-700 font-bold mb-1">Data Fim</label>
-                    <input
+                    <label htmlFor="filtro-data-fim" className="block text-slate-700 font-bold mb-1">Data Fim</label>
+                    <input id="filtro-data-fim"
                       type="date"
                       value={dataFim}
                       onChange={(e) => setDataFim(e.target.value)}
@@ -391,7 +355,7 @@ export const Demandas_gestor: React.FC = () => {
                 <span className="text-slate-500 font-medium">Ordenar por:</span>
                 <select
                   value={ordenacao}
-                  onChange={(e) => setOrdenacao(e.target.value as any)}
+                  onChange={(e) => setOrdenacao(e.target.value as 'mais_recentes' | 'mais_antigos')}
                   className="bg-transparent font-black text-slate-900 outline-none cursor-pointer"
                 >
                   <option value="mais_recentes">Mais recentes</option>
@@ -400,15 +364,35 @@ export const Demandas_gestor: React.FC = () => {
               </div>
             </div>
 
-            {/* LISTA COMPACTA COM CORES VIVAS */}
+            {aviso && (
+              <p role="alert" className="bg-amber-50 border border-amber-200 text-amber-700 text-xs font-bold p-3 rounded-xl">{aviso}</p>
+            )}
+
+            {erro && (
+              <div role="alert" className="bg-rose-50 border border-rose-200 text-rose-700 text-xs font-bold p-3 rounded-xl flex items-center justify-between gap-2">
+                <span>{erro}</span>
+                <button onClick={() => carregar(demandas.length ? proximo : null)} className="underline font-black">Tentar novamente</button>
+              </div>
+            )}
+
+            {/* LISTA */}
             <div className="space-y-2.5 max-h-[610px] overflow-y-auto pr-1">
               {demandasFiltradas.map((item) => {
-                const isSelected = demandaSelecionada.id === item.id;
+                const isSelected = selecionada?.id === item.id;
                 return (
                   <div
                     key={item.id}
-                    onClick={() => setDemandaSelecionada(item)}
-                    className={`p-3.5 rounded-xl border transition-all cursor-pointer relative ${
+                    role="button"
+                    tabIndex={0}
+                    aria-pressed={isSelected}
+                    onClick={() => setSelecionada(item)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        setSelecionada(item);
+                      }
+                    }}
+                    className={`p-3.5 rounded-xl border transition-all cursor-pointer relative focus:outline-none focus:ring-2 focus:ring-green-500 ${
                       isSelected
                         ? 'bg-[#f0fdf4] border-2 border-[#22c55e] shadow-sm'
                         : 'bg-white border-slate-200 hover:border-slate-300'
@@ -417,279 +401,259 @@ export const Demandas_gestor: React.FC = () => {
                     <div className="flex justify-between items-start mb-1.5">
                       <span className="font-extrabold text-[#059669] text-xs tracking-tight">{item.protocolo}</span>
                       <span className={`px-2.5 py-0.5 rounded-md text-[11px] font-bold border ${renderBadgeStatus(item.status)}`}>
-                        {item.status}
+                        {rotuloStatus(item.status)}
                       </span>
                     </div>
 
-                    <h4 className="font-black text-slate-900 text-xs mb-2.5 leading-snug line-clamp-1">{item.titulo}</h4>
+                    <h4 className="font-black text-slate-900 text-xs mb-2.5 leading-snug line-clamp-1">{item.descricao}</h4>
 
                     <div className="flex items-center justify-between text-[11px] text-slate-500 font-medium">
-                      <div className="flex items-center gap-3">
-                        <span className="flex items-center gap-1">
-                          <svg className="w-3.5 h-3.5 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth="2">
-                            <path strokeLinecap="round" strokeLinejoin="round" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z" />
-                            <path strokeLinecap="round" strokeLinejoin="round" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z" />
-                          </svg>
-                          {item.bairro}
-                        </span>
-                        <span className="flex items-center gap-1">
-                          <svg className="w-3.5 h-3.5 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth="2">
-                            <path strokeLinecap="round" strokeLinejoin="round" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
-                          </svg>
-                          {item.data}
-                        </span>
-                      </div>
-
-                      <span className={`px-2.5 py-0.5 rounded-md text-[10px] font-bold border ${renderBadgePrioridade(item.prioridade)}`}>
-                        {item.prioridade}
+                      <span className="flex items-center gap-1 min-w-0">
+                        <svg className="w-3.5 h-3.5 text-slate-400 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth="2">
+                          <path strokeLinecap="round" strokeLinejoin="round" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z" />
+                          <path strokeLinecap="round" strokeLinejoin="round" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z" />
+                        </svg>
+                        <span className="truncate">{item.endereco ?? 'Endereço não informado'}</span>
+                      </span>
+                      <span className="flex items-center gap-1 flex-shrink-0">
+                        <svg className="w-3.5 h-3.5 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth="2">
+                          <path strokeLinecap="round" strokeLinejoin="round" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
+                        </svg>
+                        {formatarData(item.data_criacao)}
                       </span>
                     </div>
                   </div>
                 );
               })}
+
+              {carregando && <p role="status" className="text-center text-xs text-slate-500 font-medium py-4">Carregando demandas...</p>}
+              {!carregando && !erro && demandasFiltradas.length === 0 && (
+                <p className="text-center text-xs text-slate-500 font-medium py-4">Nenhuma demanda encontrada.</p>
+              )}
             </div>
 
-            {/* Paginação */}
-            <div className="flex items-center justify-center gap-1 pt-1">
+            {/* Carregar mais (paginação por cursor do backend) */}
+            {proximo && !carregando && (
               <button
-                onClick={() => setPaginaAtual((p) => Math.max(p - 1, 1))}
-                className="w-7 h-7 flex items-center justify-center border border-slate-200 rounded text-xs text-slate-600 hover:bg-slate-50 font-bold"
+                onClick={() => carregar(proximo)}
+                className="w-full border border-slate-300 hover:bg-slate-50 text-slate-800 py-2 rounded-lg font-bold text-xs transition-colors shadow-sm"
               >
-                &lt;
+                Carregar mais
               </button>
-              {[1, 2, 3, 4, 5].map((num) => (
-                <button
-                  key={num}
-                  onClick={() => setPaginaAtual(num)}
-                  className={`w-7 h-7 flex items-center justify-center rounded text-xs font-black ${
-                    paginaAtual === num ? 'bg-[#22c55e] text-white' : 'border border-slate-200 text-slate-700 hover:bg-slate-50'
-                  }`}
-                >
-                  {num}
-                </button>
-              ))}
-              <button
-                onClick={() => setPaginaAtual((p) => Math.min(p + 1, 5))}
-                className="w-7 h-7 flex items-center justify-center border border-slate-200 rounded text-xs text-slate-600 hover:bg-slate-50 font-bold"
-              >
-                &gt;
-              </button>
-            </div>
+            )}
           </div>
 
           {/* COLUNA DA DIREITA (DETALHES) */}
           <div className="lg:col-span-7 bg-white rounded-xl border border-slate-200 p-6 shadow-sm flex flex-col justify-between space-y-5">
-            
-            <div className="space-y-4">
-              {/* Voltar / Protocolo / Imprimir */}
-              <div className="flex items-center justify-between text-xs border-b border-slate-100 pb-3">
-                <button
-                  onClick={() => navigate('/home-gestor')}
-                  className="text-[#1d4ed8] hover:text-blue-800 font-extrabold flex items-center gap-1.5 transition-colors"
-                >
-                  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth="2.5">
-                    <path strokeLinecap="round" strokeLinejoin="round" d="M10 19l-7-7m0 0l7-7m-7 7h18" />
-                  </svg>
-                  <span>Voltar para a lista</span>
-                </button>
+            {!selecionada ? (
+              <p className="text-center text-sm text-slate-500 font-medium py-20">Selecione uma demanda para ver os detalhes.</p>
+            ) : (
+              <>
+                <div className="space-y-4">
+                  {/* Voltar / Protocolo / Imprimir */}
+                  <div className="flex items-center justify-between text-xs border-b border-slate-100 pb-3">
+                    <button
+                      onClick={() => navigate('/home-gestor')}
+                      className="text-[#1d4ed8] hover:text-blue-800 font-extrabold flex items-center gap-1.5 transition-colors"
+                    >
+                      <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth="2.5">
+                        <path strokeLinecap="round" strokeLinejoin="round" d="M10 19l-7-7m0 0l7-7m-7 7h18" />
+                      </svg>
+                      <span>Voltar para o início</span>
+                    </button>
 
-                <div className="flex items-center gap-4">
-                  <span className="font-bold text-slate-700">
-                    Protocolo: <span className="text-[#059669] font-black">{demandaSelecionada.protocolo}</span>
-                  </span>
-                  <button
-                    onClick={() => window.print()}
-                    className="border border-slate-300 hover:bg-slate-50 text-slate-800 px-3 py-1.5 rounded-lg font-bold flex items-center gap-1.5 transition-colors shadow-sm"
-                  >
-                    <svg className="w-3.5 h-3.5 text-slate-700" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth="2">
-                      <path strokeLinecap="round" strokeLinejoin="round" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z" />
-                    </svg>
-                    <span>Imprimir</span>
-                  </button>
-                </div>
-              </div>
-
-              {/* Título Principal */}
-              <div className="space-y-2">
-                <h2 className="text-xl font-black text-slate-900 tracking-tight">{demandaSelecionada.titulo}</h2>
-                <div className="flex items-center gap-4 text-xs text-slate-500 font-medium">
-                  <span className="flex items-center gap-1">
-                    <svg className="w-4 h-4 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth="2">
-                      <path strokeLinecap="round" strokeLinejoin="round" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z" />
-                      <path strokeLinecap="round" strokeLinejoin="round" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z" />
-                    </svg>
-                    {demandaSelecionada.bairro}
-                  </span>
-                  <span className="flex items-center gap-1">
-                    <svg className="w-4 h-4 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth="2">
-                      <path strokeLinecap="round" strokeLinejoin="round" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
-                    </svg>
-                    {demandaSelecionada.data} {demandaSelecionada.hora ? `- ${demandaSelecionada.hora}` : ''}
-                  </span>
-                  <span className={`px-3 py-1 rounded-md text-xs font-extrabold border ${renderBadgePrioridade(demandaSelecionada.prioridade)}`}>
-                    {demandaSelecionada.prioridade} prioridade
-                  </span>
-                </div>
-              </div>
-
-              {/* Descrição em Caixa Destacada */}
-              <p className="text-xs text-slate-700 leading-relaxed bg-slate-50/80 p-4 rounded-xl border border-slate-200/80 font-medium">
-                {demandaSelecionada.descricao}
-              </p>
-
-              {/* Grid 2 colunas: Informações e Anexos */}
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                
-                <div className="border border-slate-200 rounded-xl p-4 space-y-2.5 text-xs">
-                  <h3 className="font-extrabold text-slate-900 border-b border-slate-100 pb-2">Informações gerais</h3>
-                  <div className="flex justify-between py-0.5">
-                    <span className="text-slate-500 font-medium">Setor responsável</span>
-                    <span className="font-bold text-slate-900">{demandaSelecionada.setorResponsavel}</span>
+                    <div className="flex items-center gap-4">
+                      <span className="font-bold text-slate-700">
+                        Protocolo: <span className="text-[#059669] font-black">{selecionada.protocolo}</span>
+                      </span>
+                      <button
+                        onClick={() => window.print()}
+                        className="border border-slate-300 hover:bg-slate-50 text-slate-800 px-3 py-1.5 rounded-lg font-bold flex items-center gap-1.5 transition-colors shadow-sm"
+                      >
+                        <svg className="w-3.5 h-3.5 text-slate-700" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth="2">
+                          <path strokeLinecap="round" strokeLinejoin="round" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z" />
+                        </svg>
+                        <span>Imprimir</span>
+                      </button>
+                    </div>
                   </div>
-                  <div className="flex justify-between py-0.5">
-                    <span className="text-slate-500 font-medium">Categoria</span>
-                    <span className="font-bold text-slate-900">{demandaSelecionada.categoria}</span>
-                  </div>
-                  <div className="flex justify-between py-0.5 items-center">
-                    <span className="text-slate-500 font-medium">Situação atual</span>
-                    <span className={`px-2.5 py-0.5 rounded-md text-[11px] font-bold border ${renderBadgeStatus(demandaSelecionada.status)}`}>
-                      {demandaSelecionada.status}
+
+                  {/* Endereço e data */}
+                  <div className="flex flex-wrap items-center gap-4 text-xs text-slate-500 font-medium">
+                    <span className="flex items-center gap-1">
+                      <svg className="w-4 h-4 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth="2">
+                        <path strokeLinecap="round" strokeLinejoin="round" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z" />
+                        <path strokeLinecap="round" strokeLinejoin="round" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z" />
+                      </svg>
+                      {selecionada.endereco ?? 'Endereço não informado'}
+                    </span>
+                    {selecionada.latitude !== null && selecionada.longitude !== null && (
+                      <a
+                        href={`https://www.google.com/maps?q=${selecionada.latitude},${selecionada.longitude}`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="text-[#1d4ed8] font-bold underline"
+                      >
+                        Abrir no mapa
+                      </a>
+                    )}
+                    <span className="flex items-center gap-1">
+                      <svg className="w-4 h-4 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth="2">
+                        <path strokeLinecap="round" strokeLinejoin="round" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
+                      </svg>
+                      {formatarData(selecionada.data_criacao)}
                     </span>
                   </div>
-                  <div className="flex justify-between py-0.5">
-                    <span className="text-slate-500 font-medium">Prazo para resposta</span>
-                    <span className="font-bold text-slate-900">{demandaSelecionada.prazoResposta}</span>
-                  </div>
-                  <div className="flex justify-between py-0.5">
-                    <span className="text-slate-500 font-medium">Responsável</span>
-                    <span className="font-bold text-slate-900">{demandaSelecionada.responsavel}</span>
-                  </div>
-                </div>
 
-                <div className="border border-slate-200 rounded-xl p-4 flex flex-col justify-between space-y-3 text-xs">
-                  <h3 className="font-extrabold text-slate-900 border-b border-slate-100 pb-2">
-                    Anexos ({demandaSelecionada.anexos.length})
-                  </h3>
+                  {/* Descrição */}
+                  <p className="text-xs text-slate-700 leading-relaxed bg-slate-50/80 p-4 rounded-xl border border-slate-200/80 font-medium whitespace-pre-wrap">
+                    {selecionada.descricao}
+                  </p>
 
-                  {demandaSelecionada.anexos.length > 0 ? (
-                    <div className="grid grid-cols-2 gap-2">
-                      {demandaSelecionada.anexos.map((imgUrl, i) => (
-                        <img
-                          key={i}
-                          src={imgUrl}
-                          alt="Anexo"
-                          className="w-full h-20 object-cover rounded-lg border border-slate-200"
-                        />
-                      ))}
-                    </div>
-                  ) : (
-                    <p className="text-slate-400 font-medium text-center py-4">Nenhum anexo enviado.</p>
-                  )}
-
-                  <button className="w-full border border-slate-300 hover:bg-slate-50 text-slate-800 py-2 rounded-lg font-bold text-xs transition-colors shadow-sm">
-                    Ver todos os anexos
-                  </button>
-                </div>
-              </div>
-
-              {/* Grid 2 colunas: Histórico e Comentários */}
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                
-                <div className="border border-slate-200 rounded-xl p-4 space-y-3 text-xs">
-                  <h3 className="font-extrabold text-slate-900 border-b border-slate-100 pb-2">Histórico de atualizações</h3>
-                  
-                  <div className="space-y-3 max-h-48 overflow-y-auto pr-1">
-                    {demandaSelecionada.historico.map((h, i) => (
-                      <div key={i} className="flex gap-2 relative">
-                        <div className="w-2 h-2 rounded-full bg-slate-500 mt-1 flex-shrink-0"></div>
-                        <div>
-                          <p className="font-black text-slate-900">{h.dataHora}</p>
-                          <p className="text-[11px] font-bold text-slate-600">{h.autor}</p>
-                          <p className="text-[11px] text-slate-600 mt-0.5 font-medium">{h.descricao}</p>
-                        </div>
+                  {/* Informações e Foto */}
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div className="border border-slate-200 rounded-xl p-4 space-y-2.5 text-xs">
+                      <h3 className="font-extrabold text-slate-900 border-b border-slate-100 pb-2">Informações gerais</h3>
+                      <div className="flex justify-between py-0.5">
+                        <span className="text-slate-500 font-medium">Setor responsável</span>
+                        <span className="font-bold text-slate-900">{selecionada.setor ?? 'Não definido'}</span>
                       </div>
-                    ))}
+                      <div className="flex justify-between py-0.5 items-center">
+                        <span className="text-slate-500 font-medium">Situação atual</span>
+                        <span className={`px-2.5 py-0.5 rounded-md text-[11px] font-bold border ${renderBadgeStatus(selecionada.status)}`}>
+                          {rotuloStatus(selecionada.status)}
+                        </span>
+                      </div>
+                      <div className="flex justify-between py-0.5">
+                        <span className="text-slate-500 font-medium">Última atualização</span>
+                        <span className="font-bold text-slate-900">{formatarData(selecionada.data_atualizacao)}</span>
+                      </div>
+                    </div>
+
+                    <div className="border border-slate-200 rounded-xl p-4 space-y-3 text-xs">
+                      <h3 className="font-extrabold text-slate-900 border-b border-slate-100 pb-2">Foto enviada pelo cidadão</h3>
+                      {foto ? (
+                        fotoQuebrada !== foto ? (
+                          <a href={foto} target="_blank" rel="noopener noreferrer">
+                            <img
+                              src={foto}
+                              alt="Foto da demanda"
+                              onError={() => setFotoQuebrada(foto)}
+                              className="w-full h-40 object-cover rounded-lg border border-slate-200"
+                            />
+                          </a>
+                        ) : (
+                          <p className="text-slate-500 font-medium text-center py-4">Foto indisponível no servidor no momento.</p>
+                        )
+                      ) : (
+                        <p className="text-slate-400 font-medium text-center py-4">Nenhuma foto enviada.</p>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Histórico */}
+                  <div className="border border-slate-200 rounded-xl p-4 space-y-3 text-xs">
+                    <h3 className="font-extrabold text-slate-900 border-b border-slate-100 pb-2">Histórico de atualizações</h3>
+                    <div className="space-y-3 max-h-48 overflow-y-auto pr-1">
+                      {historicoAtual === null ? (
+                        <p role="status" className="text-slate-400 font-medium">Carregando histórico...</p>
+                      ) : historicoAtual.itens === null ? (
+                        <p role="alert" className="text-rose-600 font-medium">Não foi possível carregar o histórico.</p>
+                      ) : historicoAtual.itens.length === 0 ? (
+                        <p className="text-slate-400 font-medium">Nenhum registro no histórico.</p>
+                      ) : (
+                        historicoAtual.itens.map((h) => (
+                          <div key={h.id} className="flex gap-2 relative">
+                            <div className="w-2 h-2 rounded-full bg-slate-500 mt-1 flex-shrink-0"></div>
+                            <div>
+                              <p className="font-black text-slate-900">{formatarData(h.data)}</p>
+                              <p className="text-[11px] font-bold text-slate-600">{h.autor_nome ?? h.autor ?? 'Sistema'}</p>
+                              <p className="text-[11px] text-slate-600 mt-0.5 font-medium">{h.titulo ?? h.acao}</p>
+                            </div>
+                          </div>
+                        ))
+                      )}
+                    </div>
                   </div>
                 </div>
 
-                <div className="border border-slate-200 rounded-xl p-4 space-y-3 text-xs flex flex-col justify-between">
-                  <h3 className="font-extrabold text-slate-900 border-b border-slate-100 pb-2">Comentários internos</h3>
-
-                  <div className="space-y-2">
-                    <textarea
-                      rows={2}
-                      placeholder="Escreva um comentário..."
-                      value={novoComentario}
-                      onChange={(e) => setNovoComentario(e.target.value)}
-                      className="w-full bg-slate-50 border border-slate-300 rounded-lg p-2.5 text-xs text-slate-900 placeholder-slate-400 font-medium outline-none focus:ring-2 focus:ring-green-500 resize-none"
-                    />
-                    <button
-                      onClick={handleAdicionarComentario}
-                      className="w-full bg-[#22c55e] hover:bg-emerald-600 text-white font-black py-2 rounded-lg transition-colors shadow-sm"
+                {/* AÇÕES: gravam no backend (PATCH) após confirmação */}
+                <div className="pt-4 border-t border-slate-200 space-y-3 text-xs">
+                  {erroAcao && <p role="alert" className="text-rose-600 font-bold">{erroAcao}</p>}
+                  <div className="flex flex-wrap items-center justify-end gap-2">
+                    <label htmlFor="acao-status" className="sr-only">Novo status</label>
+                    <select
+                      id="acao-status"
+                      value={novoStatus}
+                      onChange={(e) => setNovoStatus(e.target.value)}
+                      disabled={salvando}
+                      className="bg-slate-50 border border-slate-300 rounded-lg p-2 text-slate-800 font-medium"
                     >
-                      Adicionar comentário
+                      <option value="">Alterar status para...</option>
+                      {Object.values(DemandaStatus)
+                        .filter((s) => s !== selecionada.status)
+                        .map((s) => (
+                          <option key={s} value={s}>{STATUS_LABEL[s]}</option>
+                        ))}
+                    </select>
+                    <button
+                      disabled={salvando || !novoStatus}
+                      onClick={() =>
+                        atualizar(
+                          { status: novoStatus },
+                          `Alterar o status da demanda ${selecionada.protocolo} para "${STATUS_LABEL[novoStatus as DemandaStatus]}"?`
+                        )
+                      }
+                      className="bg-[#0f172a] hover:bg-slate-800 disabled:bg-slate-300 text-white px-4 py-2 rounded-lg font-black transition-colors"
+                    >
+                      Salvar status
+                    </button>
+                    <button
+                      disabled={salvando || selecionada.status === 'CONCLUIDA'}
+                      onClick={() =>
+                        atualizar({ status: 'CONCLUIDA' }, `Marcar a demanda ${selecionada.protocolo} como concluída?`)
+                      }
+                      className="bg-[#7e22ce] hover:bg-purple-800 disabled:bg-slate-300 text-white px-4 py-2 rounded-lg font-black transition-colors"
+                    >
+                      Marcar como concluída
                     </button>
                   </div>
 
-                  <div className="space-y-2 max-h-28 overflow-y-auto pt-2 border-t border-slate-100">
-                    {demandaSelecionada.comentarios.map((c) => (
-                      <div key={c.id} className="bg-slate-50 p-2.5 rounded-lg border border-slate-100">
-                        <div className="flex justify-between items-center text-[10px] text-slate-600 font-black mb-1">
-                          <span>{c.autor}</span>
-                          <span>{c.dataHora}</span>
-                        </div>
-                        <p className="text-[11px] text-slate-800 font-medium">{c.texto}</p>
-                      </div>
-                    ))}
-                  </div>
+                  {perfil.tipo === 'gestor' && (
+                    <div className="flex flex-wrap items-center justify-end gap-2">
+                      <label htmlFor="acao-setor" className="sr-only">Setor de destino</label>
+                      <select
+                        id="acao-setor"
+                        value={setorDestino}
+                        onChange={(e) => setSetorDestino(e.target.value)}
+                        disabled={salvando}
+                        className="bg-slate-50 border border-slate-300 rounded-lg p-2 text-slate-800 font-medium"
+                      >
+                        <option value="">Encaminhar para o setor...</option>
+                        {setoresVistos
+                          .filter((s) => s !== selecionada.setor)
+                          .map((s) => (
+                            <option key={s} value={s}>{s}</option>
+                          ))}
+                      </select>
+                      <button
+                        disabled={salvando || !setorDestino}
+                        onClick={() =>
+                          atualizar(
+                            { setor: setorDestino },
+                            `Encaminhar a demanda ${selecionada.protocolo} para o setor "${setorDestino}"?`
+                          )
+                        }
+                        className="border border-slate-300 hover:bg-slate-50 disabled:text-slate-400 text-slate-800 px-4 py-2 rounded-lg font-bold transition-colors"
+                      >
+                        Encaminhar
+                      </button>
+                    </div>
+                  )}
+                  {salvando && <p role="status" className="text-right text-slate-500">Salvando...</p>}
                 </div>
-              </div>
-            </div>
-
-            {/* BOTÕES INFERIORES COM CORES FORTES */}
-            <div className="pt-4 border-t border-slate-200 flex flex-wrap items-center justify-between gap-2 text-xs">
-              <button className="border border-slate-300 hover:bg-slate-50 text-slate-800 px-4 py-2 rounded-lg font-bold flex items-center gap-1.5 transition-colors shadow-sm">
-                <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth="2">
-                  <path strokeLinecap="round" strokeLinejoin="round" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 210.3H3v-3.572L16.732 3.732z" />
-                </svg>
-                <span>Editar</span>
-              </button>
-
-              <button
-                onClick={() => handleAlterarStatus('Em andamento')}
-                className="bg-[#22c55e] hover:bg-emerald-600 text-white px-5 py-2 rounded-lg font-black flex items-center gap-1.5 transition-colors shadow-sm"
-              >
-                <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth="2.5">
-                  <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
-                </svg>
-                <span>Aprovar</span>
-              </button>
-
-              <button
-                onClick={() => handleAlterarStatus('Em andamento')}
-                className="bg-[#0f172a] hover:bg-slate-800 text-white px-4 py-2 rounded-lg font-black flex items-center gap-1.5 transition-colors shadow-sm"
-              >
-                <span>Alterar status</span>
-              </button>
-
-              <button
-                onClick={() => handleAlterarStatus('Resolvida')}
-                className="bg-[#7e22ce] hover:bg-purple-800 text-white px-4 py-2 rounded-lg font-black flex items-center gap-1.5 transition-colors shadow-sm"
-              >
-                <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth="2.5">
-                  <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
-                </svg>
-                <span>Marcar como concluída</span>
-              </button>
-
-              <button className="border border-slate-300 hover:bg-slate-50 text-slate-800 px-4 py-2 rounded-lg font-bold flex items-center gap-1.5 transition-colors shadow-sm">
-                <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth="2">
-                  <path strokeLinecap="round" strokeLinejoin="round" d="M14 5l7 7m0 0l-7 7m7-7H3" />
-                </svg>
-                <span>Encaminhar</span>
-              </button>
-            </div>
-
+              </>
+            )}
           </div>
         </div>
       </div>

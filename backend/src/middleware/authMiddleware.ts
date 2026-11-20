@@ -2,6 +2,30 @@ import type { Request, Response, NextFunction } from 'express';
 import { auth, db } from '../config/firebase.js';
 import { ERROS } from '@falacidadao/shared';
 
+export interface UsuarioAutenticado {
+    uid: string;
+    email: string;
+    nome: string | null;
+    setor: string | null;
+    tipo: 'gestor' | 'secretaria';
+}
+
+/** Monta o usuário da requisição. null = cadastro que não pode receber acesso (na dúvida, nega). */
+export const montarUsuarioAdmin = (
+    uid: string,
+    email: string,
+    dados: Record<string, unknown>
+): UsuarioAutenticado | null => {
+    const tipo = dados.tipo;
+    if (tipo !== 'gestor' && tipo !== 'secretaria') return null;
+
+    const setor = typeof dados.setor === 'string' && dados.setor.trim() ? dados.setor.trim() : null;
+    if (tipo === 'secretaria' && !setor) return null;
+
+    const nome = typeof dados.nome === 'string' && dados.nome.trim() ? dados.nome.trim() : null;
+    return { uid, email, nome, setor, tipo };
+};
+
 export const authMiddleware = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     const header = req.headers.authorization;
     if (!header || !header.startsWith('Bearer ')) {
@@ -72,12 +96,17 @@ export const authMiddleware = async (req: Request, res: Response, next: NextFunc
             return;
         }
 
-        (req as any).user = {
-            uid: decodedToken.uid,
-            email,
-            setor: userData.setor ?? null,
-            tipo: userData.tipo ?? 'secretaria'
-        };
+        const usuario = montarUsuarioAdmin(decodedToken.uid, email, userData);
+        if (!usuario) {
+            res.status(403).json({
+                sucesso: false,
+                codigo: 'E_ACESSO_NEGADO',
+                mensagem: 'Cadastro administrativo incompleto. Procure o administrador do sistema.',
+                erro: 'Cadastro administrativo incompleto. Procure o administrador do sistema.'
+            });
+            return;
+        }
+        (req as any).user = usuario;
         next();
     } catch (error) {
         res.status(401).json({

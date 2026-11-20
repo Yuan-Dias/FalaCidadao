@@ -16,13 +16,16 @@ export const errorHandler = (
     _next: NextFunction
 ) => {
     const statusCode = err instanceof AppError ? err.statusCode : (err.statusCode || 500);
-    const mensagem = err.message || 'Erro interno do servidor.';
+    // Só AppError tem mensagem escrita para o usuário; o resto (banco, leitor de JSON, bugs) pode conter detalhes internos.
+    const mensagem = err instanceof AppError
+        ? err.message
+        : statusCode >= 500 ? ERROS.E_INTERNO.mensagem : 'Requisição inválida.';
     const codigo = (err instanceof AppError && err.codigo)
         ? err.codigo
         : (err.codigo || (statusCode >= 500 ? ERROS.E_INTERNO.codigo : 'E_REQUISICAO_INVALIDA'));
-    const detalhes = (err instanceof AppError) ? err.detalhes : err.detalhes;
+    const detalhes = err instanceof AppError ? err.detalhes : undefined;
 
-    logger.error(`[${req.method}] ${req.originalUrl} - [${codigo}] ${mensagem}`, {
+    logger.error(`[${req.method}] ${req.originalUrl} - [${codigo}] ${err.message}`, {
         statusCode,
         codigo,
         stack: err.stack,

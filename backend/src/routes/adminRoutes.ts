@@ -59,7 +59,7 @@ router.use(authMiddleware);
  *         description: Data final do período
  *     responses:
  *       200:
- *         description: Objeto com contagens (total, pendentes, em análise, etc.)
+ *         description: "Contagens em dados: total, pendentes, emAnalise, emAndamento, resolvidas, canceladas e porSetor ({ setor: quantidade }; secretaria recebe só o próprio setor)"
  */
 router.get('/dashboard', dashboard);
 

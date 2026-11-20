@@ -7,15 +7,7 @@ import {
 } from '../services/adminDemandaService.js';
 import logger from '../utils/logger.js';
 import { AppError } from '../utils/AppError.js';
-
-export const normalizarStatus = (status: string): string => {
-    const s = status.trim().toLowerCase();
-    if (s === 'em andamento' || s === 'em execução' || s === 'em execucao') return 'Em execução';
-    if (s === 'resolvida' || s === 'resolvido' || s === 'concluída' || s === 'concluida') return 'Resolvido';
-    if (s === 'pendente' || s === 'registrada') return 'Pendente';
-    if (s === 'em análise' || s === 'em analise') return 'Em análise';
-    return status;
-};
+import { normalizarStatus } from '../utils/statusDemanda.js';
 
 export const listarDemandas = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
@@ -37,6 +29,7 @@ export const listarDemandas = async (req: Request, res: Response, next: NextFunc
 
         if (typeof status === 'string' && status.trim() !== '') {
             filtros.status = normalizarStatus(status);
+            if (!filtros.status) throw new AppError('Status inválido.', 400);
         }
         if (typeof dataInicio === 'string' && dataInicio.trim() !== '') {
             filtros.dataInicio = dataInicio.trim();
@@ -97,15 +90,21 @@ export const editarDemanda = async (req: Request, res: Response, next: NextFunct
         }
         const id = idRaw.trim();
 
-        const { status, setor, descricao } = req.body;
-        if (!status && !setor && !descricao) {
-            throw new AppError('Informe ao menos um campo para atualização (status, setor ou descrição).', 400);
+        const { status, setor } = req.body ?? {};
+        if (status === undefined && setor === undefined) {
+            throw new AppError('Informe o status ou o setor.', 400);
         }
 
-        const statusNormalizado = status ? normalizarStatus(status) : undefined;
-        const autor = (req as any).user?.email || 'Sistema';
+        const statusCanonico = typeof status === 'string' ? normalizarStatus(status) ?? undefined : undefined;
+        if (status !== undefined && !statusCanonico) {
+            throw new AppError('Status inválido.', 400);
+        }
+        // shortcut: aceita qualquer setor não vazio; validar contra a lista da triagem quando o Yuan concluir a correção dela.
+        if (setor !== undefined && (typeof setor !== 'string' || !setor.trim())) {
+            throw new AppError('Setor inválido.', 400);
+        }
 
-        await atualizarDemandaAdmin(id, { status: statusNormalizado, setor, descricao }, autor);
+        await atualizarDemandaAdmin(id, { status: statusCanonico, setor: setor?.trim() }, (req as any).user);
 
         res.status(200).json({ sucesso: true, mensagem: 'Demanda atualizada.' });
     } catch (error) {

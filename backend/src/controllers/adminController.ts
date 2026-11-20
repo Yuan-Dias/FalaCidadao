@@ -3,6 +3,17 @@ import { db } from '../config/firebase.js';
 import logger from '../utils/logger.js';
 import { AppError } from '../utils/AppError.js';
 import { validarCredenciaisSessao } from '../services/sessaoService.js';
+import { VARIACOES_STATUS } from '../utils/statusDemanda.js';
+
+/** Conta demandas por setor; demanda sem setor entra como "Sem setor". */
+export const contarPorSetor = (setores: Array<string | null | undefined>): Record<string, number> => {
+    const porSetor: Record<string, number> = {};
+    for (const s of setores) {
+        const setor = s || 'Sem setor';
+        porSetor[setor] = (porSetor[setor] ?? 0) + 1;
+    }
+    return porSetor;
+};
 
 export const dashboard = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
@@ -26,12 +37,16 @@ export const dashboard = async (req: Request, res: Response, next: NextFunction)
         }
 
         // Agregações nativas com suporte tanto a valores canônicos quanto a documentos legados
-        const [totalSnap, pendentesSnap, emAnaliseSnap, emExecucaoSnap, resolvidasSnap] = await Promise.all([
+        const [totalSnap, pendentesSnap, emAnaliseSnap, emExecucaoSnap, resolvidasSnap, canceladasSnap, setoresSnap] = await Promise.all([
             query.count().get(),
-            query.where('status', 'in', ['Pendente', 'Registrada', 'pendente', 'registrada', 'Aberta', 'aberta']).count().get(),
-            query.where('status', 'in', ['Em análise', 'Em analise', 'em análise', 'em analise']).count().get(),
-            query.where('status', 'in', ['Em execução', 'Em andamento', 'em andamento', 'em execucao', 'Em Execução']).count().get(),
-            query.where('status', 'in', ['Resolvido', 'Resolvida', 'resolvido', 'resolvida', 'Concluída', 'concluida']).count().get(),
+            query.where('status', 'in', VARIACOES_STATUS.PENDENTE).count().get(),
+            query.where('status', 'in', VARIACOES_STATUS.EM_ANALISE).count().get(),
+            query.where('status', 'in', VARIACOES_STATUS.EM_ANDAMENTO).count().get(),
+            query.where('status', 'in', VARIACOES_STATUS.CONCLUIDA).count().get(),
+            query.where('status', 'in', VARIACOES_STATUS.CANCELADA).count().get(),
+            // shortcut: lê o campo setor de cada demanda do filtro (1 leitura por documento);
+            // trocar por count() por setor quando existir a lista oficial de setores da triagem.
+            query.select('setor').get(),
         ]);
 
         const total = totalSnap.data().count;
@@ -39,6 +54,8 @@ export const dashboard = async (req: Request, res: Response, next: NextFunction)
         const emAnalise = emAnaliseSnap.data().count;
         const emExecucao = emExecucaoSnap.data().count;
         const resolvidas = resolvidasSnap.data().count;
+        const canceladas = canceladasSnap.data().count;
+        const porSetor = contarPorSetor(setoresSnap.docs.map((d) => d.get('setor')));
 
         res.json({
             sucesso: true,
@@ -54,6 +71,8 @@ export const dashboard = async (req: Request, res: Response, next: NextFunction)
                 emExecucao,
                 emAndamento: emExecucao,
                 resolvidas,
+                canceladas,
+                porSetor,
             }
         });
     } catch (error) {

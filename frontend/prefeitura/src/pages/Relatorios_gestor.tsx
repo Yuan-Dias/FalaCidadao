@@ -1,9 +1,11 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Layout } from '../Layout';
+import { descreverPerfil, usePerfil } from '../RotaProtegida';
 
 export const Relatorios_gestor: React.FC = () => {
   const navigate = useNavigate();
+  const perfil = usePerfil();
 
   
   const [dataInicio, setDataInicio] = useState('2024-05-01');
@@ -75,8 +77,8 @@ export const Relatorios_gestor: React.FC = () => {
                 </svg>
               </div>
               <div className="text-left">
-                <p className="text-xs font-bold text-slate-900">João da Silva</p>
-                <p className="text-[11px] font-medium text-slate-500">Setor da Saúde</p>
+                <p className="text-xs font-bold text-slate-900">{perfil.nome ?? perfil.email}</p>
+                <p className="text-[11px] font-medium text-slate-500">{descreverPerfil(perfil)}</p>
               </div>
               <svg className="w-4 h-4 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth="2">
                 <path strokeLinecap="round" strokeLinejoin="round" d="M19 9l-7 7-7-7" />

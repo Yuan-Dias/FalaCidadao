@@ -2,6 +2,7 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert';
 import { montarUsuarioAdmin } from '../../src/middleware/authMiddleware.js';
 import { podeAcessarSetor } from '../../src/services/adminDemandaService.js';
+import { contarPorSetor } from '../../src/controllers/adminController.js';
 
 describe('montarUsuarioAdmin (na dúvida, nega)', () => {
     const montar = (dados: Record<string, unknown>) => montarUsuarioAdmin('uid-1', 'a@x.gov.br', dados);
@@ -59,5 +60,19 @@ describe('podeAcessarSetor', () => {
 
     it('tipo desconhecido nunca acessa, mesmo com setor igual', () => {
         assert.strictEqual(podeAcessarSetor({ tipo: 'outro', setor: null }, null), false);
+    });
+});
+
+
+describe('contarPorSetor (gráfico "Demandas por setor")', () => {
+    it('conta por setor e agrupa demanda sem setor', () => {
+        assert.deepStrictEqual(contarPorSetor(['Geral', 'Infraestrutura', 'Geral', null, undefined, '']), {
+            Geral: 2,
+            Infraestrutura: 1,
+            'Sem setor': 3,
+        });
+    });
+    it('lista vazia → objeto vazio', () => {
+        assert.deepStrictEqual(contarPorSetor([]), {});
     });
 });

@@ -3,7 +3,11 @@
   "version": "1.0.0",
   "private": true,
   "scripts": {
+    "emulators": "npx firebase-tools emulators:start --only firestore,auth",
+    "emulators:persist": "npx firebase-tools emulators:start --only firestore,auth --import=./emulator-data --export-on-exit=./emulator-data",
     "dev": "concurrently -n back,cidadao,pref -c blue,green,yellow \"npm --prefix backend run dev\" \"npm --prefix frontend/cidadao run dev\" \"npm --prefix frontend/prefeitura run dev\"",
+    "dev:local": "concurrently -n back,cidadao,pref -c blue,green,yellow \"npm --prefix backend run dev:local\" \"npm --prefix frontend/cidadao run dev\" \"npm --prefix frontend/prefeitura run dev\"",
+    "seed:local": "npm --prefix backend run seed:emulator",
     "install:all": "cd backend && npm install && cd ../frontend/cidadao && npm install && cd ../../frontend/prefeitura && npm install"
   },
   "devDependencies": {

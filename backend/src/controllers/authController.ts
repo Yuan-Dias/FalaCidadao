@@ -2,6 +2,7 @@ import type { Request, Response, NextFunction } from 'express';
 import logger from '../utils/logger.js';
 import { AppError } from '../utils/AppError.js';
 import { renovarSessaoFirebase, validarCredenciaisSessao } from '../services/sessaoService.js';
+import { getIdentityToolkitBaseUrl, isEmulatorMode } from '../config/firebase.js';
 
 export const login = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
@@ -10,13 +11,14 @@ export const login = async (req: Request, res: Response, next: NextFunction): Pr
             throw new AppError('E-mail e senha são obrigatórios.', 400);
         }
 
-        const apiKey = process.env.FIREBASE_API_KEY;
+        const apiKey = process.env.FIREBASE_API_KEY || (isEmulatorMode ? 'fake-emulator-api-key' : undefined);
         if (!apiKey) {
             throw new AppError('Configuração da API Key não encontrada.', 500);
         }
 
+        const authBaseUrl = getIdentityToolkitBaseUrl();
         const response = await fetch(
-            `https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=${apiKey}`,
+            `${authBaseUrl}/v1/accounts:signInWithPassword?key=${apiKey}`,
             {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
@@ -72,13 +74,14 @@ export const recuperarSenha = async (req: Request, res: Response, next: NextFunc
             throw new AppError('E-mail válido é obrigatório.', 400);
         }
 
-        const apiKey = process.env.FIREBASE_API_KEY;
+        const apiKey = process.env.FIREBASE_API_KEY || (isEmulatorMode ? 'fake-emulator-api-key' : undefined);
         if (!apiKey) {
             throw new AppError('Configuração da API Key não encontrada.', 500);
         }
 
+        const authBaseUrl = getIdentityToolkitBaseUrl();
         const response = await fetch(
-            `https://identitytoolkit.googleapis.com/v1/accounts:sendOobCode?key=${apiKey}`,
+            `${authBaseUrl}/v1/accounts:sendOobCode?key=${apiKey}`,
             {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },

@@ -1,4 +1,13 @@
 import path from 'node:path';
+import fs from 'node:fs';
+
+function resolverDiretorioModelos(): string {
+    const dirLocal = path.resolve(process.cwd(), 'assets', 'models');
+    if (fs.existsSync(dirLocal)) return dirLocal;
+    const dirBackend = path.resolve(process.cwd(), 'backend', 'assets', 'models');
+    if (fs.existsSync(dirBackend)) return dirBackend;
+    return dirLocal;
+}
 
 /**
  * Configurações tipadas do classificador inteligente de setores.
@@ -27,8 +36,8 @@ export const CLASSIFICADOR_CONFIG = {
     BONUS_LEXICO_POR_TERMO: 0.04,
     TETO_MAXIMO_BONUS_LEXICO: 0.08,
 
-    // Caminho dos artefatos locais do modelo
-    MODELOS_DIR: path.resolve(process.cwd(), 'assets', 'models'),
+    // Caminho dos artefatos locais do modelo (resolvido a partir de backend/ ou da raiz)
+    MODELOS_DIR: resolverDiretorioModelos(),
 
     // Timeout máximo para execução de inferência em ms
     TIMEOUT_INFERENCIA_MS: 10000,

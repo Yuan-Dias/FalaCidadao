@@ -6,40 +6,76 @@ import path from 'node:path';
 import logger from '../utils/logger.js';
 
 import fs from 'node:fs';
+import { fileURLToPath } from 'node:url';
+
+const currentDir = path.dirname(fileURLToPath(import.meta.url));
+const projectRootDir = path.resolve(currentDir, '../../..');
 
 function findEnvFile(filename: string): string | undefined {
+    // 1. Diretório de trabalho atual (cwd)
     const candidate1 = path.resolve(process.cwd(), filename);
     if (fs.existsSync(candidate1)) return candidate1;
-    const candidate2 = path.resolve(process.cwd(), 'backend', filename);
+    // 2. Se executado dentro da pasta backend, busca na raiz do projeto (..)
+    const candidate2 = path.resolve(process.cwd(), '..', filename);
     if (fs.existsSync(candidate2)) return candidate2;
+    // 3. Se executado na raiz, busca dentro da subpasta backend
+    const candidate3 = path.resolve(process.cwd(), 'backend', filename);
+    if (fs.existsSync(candidate3)) return candidate3;
+    // 4. Fallback absoluto baseado na localização do próprio módulo
+    const candidate4 = path.resolve(projectRootDir, filename);
+    if (fs.existsSync(candidate4)) return candidate4;
+    const candidate5 = path.resolve(projectRootDir, 'backend', filename);
+    if (fs.existsSync(candidate5)) return candidate5;
     return undefined;
 }
 
-// Se o modo emulador foi solicitado explicitamente, carrega .env.emulator com override
-if (process.env.IS_EMULATOR_TEST === 'true' || process.env.USE_FIREBASE_EMULATOR === 'true') {
+// 1. Carrega o .env principal (fonte única de configuração)
+const defaultEnv = findEnvFile('.env');
+if (defaultEnv) {
+    dotenv.config({ path: defaultEnv });
+} else {
+    dotenv.config();
+}
+
+// 2. Avalia se o modo emulador foi solicitado (seja por process.env prévio, seja pelo .env carregado)
+const isEmulatorExplicit =
+    process.env.FIREBASE_ENV === 'emulator' ||
+    (!process.env.FIREBASE_ENV && (process.env.IS_EMULATOR_TEST === 'true' || process.env.USE_FIREBASE_EMULATOR === 'true'));
+
+// 3. Se for modo emulador, aplica .env.emulator com override para garantir hosts locais e isolamento
+if (isEmulatorExplicit) {
     const emulatorEnv = findEnvFile('.env.emulator');
     if (emulatorEnv) {
         dotenv.config({ path: emulatorEnv, override: true });
     }
-} else {
-    const defaultEnv = findEnvFile('.env');
-    if (defaultEnv) {
-        dotenv.config({ path: defaultEnv });
-    } else {
-        dotenv.config();
+    // Assegura valores padrão seguros caso não tenham sido especificados no .env.emulator
+    if (!process.env.FIRESTORE_EMULATOR_HOST) {
+        process.env.FIRESTORE_EMULATOR_HOST = '127.0.0.1:8080';
+    }
+    if (!process.env.FIREBASE_AUTH_EMULATOR_HOST) {
+        process.env.FIREBASE_AUTH_EMULATOR_HOST = '127.0.0.1:9099';
+    }
+    if (!process.env.FIREBASE_PROJECT_ID || !process.env.FIREBASE_PROJECT_ID.startsWith('demo-')) {
+        process.env.FIREBASE_PROJECT_ID = 'demo-falacidadao';
+    }
+    if (!process.env.FIREBASE_API_KEY) {
+        process.env.FIREBASE_API_KEY = 'fake-emulator-api-key';
     }
 }
 
 /**
  * Flag indicadora de ativação do Firebase Emulator Suite.
- * Ativado se IS_EMULATOR_TEST ou USE_FIREBASE_EMULATOR forem 'true',
- * ou se qualquer uma das variáveis de host de emulador estiver definida.
+ * Ativado se FIREBASE_ENV for 'emulator', ou se IS_EMULATOR_TEST ou USE_FIREBASE_EMULATOR forem 'true',
+ * ou se qualquer uma das variáveis de host de emulador estiver definida na ausência de FIREBASE_ENV.
  */
 export const isEmulatorMode =
-    process.env.IS_EMULATOR_TEST === 'true' ||
-    process.env.USE_FIREBASE_EMULATOR === 'true' ||
-    Boolean(process.env.FIRESTORE_EMULATOR_HOST) ||
-    Boolean(process.env.FIREBASE_AUTH_EMULATOR_HOST);
+    process.env.FIREBASE_ENV === 'emulator' ||
+    (!process.env.FIREBASE_ENV && (
+        process.env.IS_EMULATOR_TEST === 'true' ||
+        process.env.USE_FIREBASE_EMULATOR === 'true' ||
+        Boolean(process.env.FIRESTORE_EMULATOR_HOST) ||
+        Boolean(process.env.FIREBASE_AUTH_EMULATOR_HOST)
+    ));
 
 if (!getApps().length) {
     if (isEmulatorMode) {
@@ -87,13 +123,29 @@ if (!getApps().length) {
             `  • Conexão de Produção: TOTALMENTE BLOQUEADA`
         );
     } else {
-        // Inicialização estrita de Produção
-        if (!process.env.FIREBASE_PROJECT_ID || !process.env.FIREBASE_PRIVATE_KEY || !process.env.FIREBASE_CLIENT_EMAIL) {
+        // Inicialização estrita de Produção / Cloud
+        let projectId = process.env.FIREBASE_PROJECT_ID?.trim();
+        if ((!projectId || projectId.startsWith('demo-')) && process.env.FIREBASE_CLOUD_PROJECT_ID) {
+            projectId = process.env.FIREBASE_CLOUD_PROJECT_ID.trim();
+        }
+        if (!projectId || !process.env.FIREBASE_PRIVATE_KEY || !process.env.FIREBASE_CLIENT_EMAIL) {
             throw new Error("ERRO: Faltam credenciais do Firebase no arquivo .env!");
         }
 
+        // Trava de segurança para impedir conexões acidentais com Firebase Cloud de Produção
+        const isProdProject = projectId === 'falacidadao-7d70e' || process.env.NODE_ENV === 'production';
+        const hasConfirmation = process.env.CONFIRM_FIREBASE_CLOUD === 'true' || process.env.ALLOW_FIREBASE_CLOUD === 'true';
+
+        if (isProdProject && !hasConfirmation) {
+            throw new Error(
+                `ERRO DE SEGURANÇA: Conexão com Firebase Cloud (projeto de produção: '${projectId}') requer confirmação explícita!\n` +
+                "Para autorizar a conexão com dados reais na nuvem, defina no seu ambiente: CONFIRM_FIREBASE_CLOUD=true\n" +
+                "Inicialização abortada preventivamente para proteger dados de produção."
+            );
+        }
+
         const serviceAccount = {
-            projectId: process.env.FIREBASE_PROJECT_ID,
+            projectId: projectId,
             privateKey: process.env.FIREBASE_PRIVATE_KEY.replace(/\\n/g, '\n'),
             clientEmail: process.env.FIREBASE_CLIENT_EMAIL,
         };
@@ -103,7 +155,7 @@ if (!getApps().length) {
             projectId: serviceAccount.projectId,
         });
 
-        logger.info(`[FIREBASE PROD] Inicializado com credenciais de produção para o projeto: ${serviceAccount.projectId}`);
+        logger.info(`[FIREBASE CLOUD] Inicializado com credenciais para o projeto: ${serviceAccount.projectId}`);
     }
 }
 

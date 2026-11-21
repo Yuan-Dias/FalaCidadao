@@ -304,6 +304,7 @@ router.get('/postagens', listarPostagensAdmin);
  *           schema:
  *             type: object
  *             required: [titulo, conteudo]
+ *             description: "titulo até 150 e conteudo até 5000 caracteres"
  *             properties:
  *               titulo:
  *                 type: string
@@ -311,7 +312,7 @@ router.get('/postagens', listarPostagensAdmin);
  *                 type: string
  *               protocolo:
  *                 type: string
- *                 description: Protocolo relacionado (opcional)
+ *                 description: "Protocolo relacionado (opcional, 10 dígitos e precisa existir; vazio ou null = aviso geral)"
  *     responses:
  *       201:
  *         description: Postagem criada

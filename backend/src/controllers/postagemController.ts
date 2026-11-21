@@ -3,25 +3,56 @@ import { db } from '../config/firebase.js';
 import logger from '../utils/logger.js';
 import { AppError } from '../utils/AppError.js';
 import { obterPostagens } from '../services/postagemService.js';
+import { paraPostagemPublica } from '../repositories/postagemRepository.js';
+import { existeDemandaComProtocolo } from '../repositories/adminDemandaRepository.js';
 
-export const listarPostagens = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+const LIMITE_TITULO = 150;
+const LIMITE_CONTEUDO = 5000;
+
+const lerLimite = (v: unknown) => Math.min(Math.max(parseInt(String(v)) || 20, 1), 50);
+// Só aceita ids no formato do Firestore ("/" faria o doc() quebrar com 500).
+const lerCursor = (v: unknown) => (typeof v === 'string' && /^[A-Za-z0-9_-]{1,128}$/.test(v) ? v : undefined);
+
+/** Valida e apara os campos. parcial = PUT (só confere o que veio). */
+export const lerCamposPostagem = (body: unknown, parcial: boolean) => {
+    const b = (body ?? {}) as Record<string, unknown>;
+    const campos: { titulo?: string; conteudo?: string; protocolo?: string | null } = {};
+
+    for (const [nome, max, rotulo] of [['titulo', LIMITE_TITULO, 'Título'], ['conteudo', LIMITE_CONTEUDO, 'Conteúdo']] as const) {
+        const v = b[nome];
+        if (v === undefined && parcial) continue;
+        if (typeof v !== 'string' || !v.trim()) throw new AppError('Título e conteúdo são obrigatórios.', 400);
+        if (v.trim().length > max) throw new AppError(`${rotulo} passa de ${max} caracteres.`, 400);
+        campos[nome] = v.trim();
+    }
+
+    if (b.protocolo === null || b.protocolo === '') campos.protocolo = null;
+    else if (b.protocolo !== undefined) {
+        if (typeof b.protocolo !== 'string' || !/^\d{10}$/.test(b.protocolo.trim())) {
+            throw new AppError('Protocolo inválido. Use os 10 dígitos, ex.: 2026000097.', 400);
+        }
+        campos.protocolo = b.protocolo.trim();
+    }
+    return campos;
+};
+
+const conferirProtocolo = async (protocolo: string | null | undefined) => {
+    if (protocolo && !(await existeDemandaComProtocolo(protocolo))) {
+        throw new AppError('Protocolo não encontrado.', 400);
+    }
+};
+
+const listar = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
-        const limite = parseInt(req.query.limite as string) || 20;
-        const ultimoId = req.query.ultimoId as string | undefined;
-
-        const { postagens, proximoUltimoId } = await obterPostagens(limite, ultimoId);
-
-        res.json({
-            sucesso: true,
-            quantidade: postagens.length,
-            proximoUltimoId,
-            dados: postagens
-        });
+        const { postagens, proximoUltimoId } = await obterPostagens(lerLimite(req.query.limite), lerCursor(req.query.ultimoId));
+        res.json({ sucesso: true, quantidade: postagens.length, proximoUltimoId, dados: postagens });
     } catch (error) {
-        logger.error('Erro ao listar postagens:', error);
         next(error);
     }
 };
+
+export const listarPostagens = listar;
+export const listarPostagensAdmin = listar;
 
 export const obterPostagemPorId = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
@@ -29,36 +60,13 @@ export const obterPostagemPorId = async (req: Request, res: Response, next: Next
         if (!idRaw || typeof idRaw !== 'string' || idRaw.trim() === '') {
             throw new AppError('ID inválido ou ausente.', 400);
         }
-        const id = idRaw.trim();
 
-        const docSnap = await db.collection('postagens').doc(id).get();
+        const docSnap = await db.collection('postagens').doc(idRaw.trim()).get();
         if (!docSnap.exists) {
             throw new AppError('Postagem não encontrada.', 404);
         }
 
-        res.json({
-            sucesso: true,
-            dados: { id: docSnap.id, ...docSnap.data() }
-        });
-    } catch (error) {
-        logger.error('Erro ao buscar postagem por ID:', error);
-        next(error);
-    }
-};
-
-export const listarPostagensAdmin = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
-    try {
-        const limite = parseInt(req.query.limite as string) || 20;
-        const ultimoId = req.query.ultimoId as string | undefined;
-
-        const { postagens, proximoUltimoId } = await obterPostagens(limite, ultimoId);
-
-        res.json({
-            sucesso: true,
-            quantidade: postagens.length,
-            proximoUltimoId,
-            dados: postagens
-        });
+        res.json({ sucesso: true, dados: paraPostagemPublica(docSnap) });
     } catch (error) {
         next(error);
     }
@@ -66,28 +74,20 @@ export const listarPostagensAdmin = async (req: Request, res: Response, next: Ne
 
 export const criarPostagem = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
-        const { titulo, conteudo, protocolo } = req.body;
-        if (!titulo || !conteudo) {
-            throw new AppError('Título e conteúdo são obrigatórios.', 400);
-        }
-
-        const autor = (req as any).user.email;
-        const novaPostagem = {
-            titulo,
-            conteudo,
-            protocolo: protocolo ?? null,
+        const campos = lerCamposPostagem(req.body, false);
+        await conferirProtocolo(campos.protocolo);
+        const user = (req as any).user;
+        const docRef = await db.collection('postagens').add({
+            titulo: campos.titulo,
+            conteudo: campos.conteudo,
+            protocolo: campos.protocolo ?? null,
             data_publicacao: new Date().toISOString(),
-            autor
-        };
-
-        const docRef = await db.collection('postagens').add(novaPostagem);
-        res.status(201).json({
-            sucesso: true,
-            mensagem: 'Postagem criada.',
-            id: docRef.id
+            autor_nome: user.nome ?? 'Prefeitura',
         });
+        // A postagem é pública: e-mail do servidor só no log.
+        logger.info(`Postagem ${docRef.id} criada por ${user.email}`);
+        res.status(201).json({ sucesso: true, mensagem: 'Postagem criada.', id: docRef.id });
     } catch (error) {
-        logger.error('Erro ao criar postagem:', error);
         next(error);
     }
 };
@@ -100,16 +100,11 @@ export const atualizarPostagem = async (req: Request, res: Response, next: NextF
         }
         const id = idRaw.trim();
 
-        const { titulo, conteudo, protocolo } = req.body;
-
-        const atualizacoes: any = {};
-        if (titulo) atualizacoes.titulo = titulo;
-        if (conteudo) atualizacoes.conteudo = conteudo;
-        if (protocolo !== undefined) atualizacoes.protocolo = protocolo;
-
-        if (Object.keys(atualizacoes).length === 0) {
+        const campos = lerCamposPostagem(req.body, true);
+        if (Object.keys(campos).length === 0) {
             throw new AppError('Nenhum campo para atualizar.', 400);
         }
+        await conferirProtocolo(campos.protocolo);
 
         const docRef = db.collection('postagens').doc(id);
         const docSnap = await docRef.get();
@@ -117,10 +112,10 @@ export const atualizarPostagem = async (req: Request, res: Response, next: NextF
             throw new AppError('Postagem não encontrada.', 404);
         }
 
-        await docRef.update(atualizacoes);
+        await docRef.update({ ...campos, data_atualizacao: new Date().toISOString() });
+        logger.info(`Postagem ${id} editada por ${(req as any).user.email}`);
         res.json({ sucesso: true, mensagem: 'Postagem atualizada.' });
     } catch (error) {
-        logger.error('Erro ao atualizar postagem:', error);
         next(error);
     }
 };

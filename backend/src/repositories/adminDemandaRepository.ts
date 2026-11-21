@@ -156,3 +156,9 @@ export const atualizarDemandaComHistorico = async (
 
     await batch.commit();
 };
+
+/** Só confere se existe: 1 leitura, sem trazer campos (nem CPF). */
+export const existeDemandaComProtocolo = async (protocolo: string): Promise<boolean> => {
+    const snap = await db.collection('demandas').where('protocolo', '==', protocolo).limit(1).select().get();
+    return !snap.empty;
+};

@@ -4,5 +4,6 @@ export interface Postagem {
     conteudo: string;
     protocolo?: string | null;
     data_publicacao: string;
-    autor: string;
+    autor_nome: string;
+    data_atualizacao?: string;
 }

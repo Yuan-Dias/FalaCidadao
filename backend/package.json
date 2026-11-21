@@ -6,8 +6,8 @@
   "type": "module",
   "main": "dist/server.js",
   "scripts": {
-    "dev": "tsx watch src/server.ts",
-    "dev:local": "tsx watch --env-file=.env.emulator src/server.ts",
+    "dev": "nodemon --watch src -e ts --exec tsx src/server.ts",
+    "dev:local": "nodemon --watch src -e ts --exec \"tsx --env-file=.env.emulator\" src/server.ts",
     "build": "tsc",
     "test": "tsx --test test/**/*.test.ts",
     "test:local": "tsx --env-file=.env.emulator --test test/**/*.test.ts",

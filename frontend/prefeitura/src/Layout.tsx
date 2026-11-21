@@ -80,7 +80,7 @@ export const Layout: React.FC<LayoutProps> = ({ children }) => {
       
       {/* MENU LATERAL COM ANIMAÇÃO E LARGURA DINÂMICA */}
       <aside
-        className={`bg-[#0b192c] text-white flex flex-col justify-between transition-all duration-300 ease-in-out relative z-20 ${
+        className={`bg-[#0b192c] text-white flex flex-col justify-between transition-all duration-300 ease-in-out relative z-20 print:hidden ${
           menuRecolhido ? 'w-20 p-3' : 'w-64 p-5'
         }`}
       >

@@ -4,17 +4,7 @@ import { Layout } from '../Layout';
 import { descreverPerfil, usePerfil } from '../RotaProtegida';
 import { apiFetch } from '../services/sessao';
 import { type DemandaStatus, STATUS_LABEL } from '../../../../shared/contracts/demandaStatus';
-
-// Campos usados de GET /api/admin/dashboard (dentro de "dados").
-interface Dashboard {
-  total: number;
-  pendentes: number;
-  emAnalise: number;
-  emAndamento: number;
-  resolvidas: number;
-  canceladas: number;
-  porSetor: Record<string, number>;
-}
+import { type Dashboard, CORES, fatias, porcento, paramsPeriodo } from '../utils/indicadores';
 
 interface DemandaRecente {
   id: string;
@@ -26,24 +16,6 @@ interface DemandaRecente {
   data_criacao: string;
 }
 
-const CORES = ['#38bdf8', '#a855f7', '#f97316', '#ec4899', '#22c55e', '#e11d48', '#eab308', '#14b8a6'];
-
-/** Fundo de rosca (conic-gradient) proporcional aos valores; sem dados, círculo cinza. */
-const fatias = (itens: { valor: number; cor: string }[]) => {
-  const total = itens.reduce((s, i) => s + i.valor, 0);
-  if (!total) return '#e2e8f0';
-  let acumulado = 0;
-  return `conic-gradient(${itens
-    .map((i) => {
-      const inicio = (acumulado / total) * 100;
-      acumulado += i.valor;
-      return `${i.cor} ${inicio}% ${(acumulado / total) * 100}%`;
-    })
-    .join(', ')})`;
-};
-
-const porcento = (valor: number, total: number) => (total ? Math.round((valor / total) * 100) : 0);
-
 const corStatus = (status: DemandaStatus) =>
   status === 'PENDENTE'
     ? 'bg-amber-50 text-amber-600 border-amber-200'
@@ -52,15 +24,6 @@ const corStatus = (status: DemandaStatus) =>
     : status === 'CANCELADA'
     ? 'bg-slate-100 text-slate-600 border-slate-200'
     : 'bg-sky-50 text-sky-600 border-sky-200';
-
-// Datas do filtro no horário local, convertidas para UTC (formato gravado no banco).
-const paramsPeriodo = (setor: string, inicio: string, fim: string) => {
-  const q = new URLSearchParams();
-  if (setor) q.set('setor', setor);
-  if (inicio) q.set('dataInicio', new Date(`${inicio}T00:00:00`).toISOString());
-  if (fim) q.set('dataFim', new Date(`${fim}T23:59:59.999`).toISOString());
-  return q;
-};
 
 export const Home_gestor: React.FC = () => {
   const navigate = useNavigate();

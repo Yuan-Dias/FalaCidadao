@@ -1,45 +1,128 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Layout } from '../Layout';
+import { apiFetch } from '../services/sessao';
 import { descreverPerfil, usePerfil } from '../RotaProtegida';
+import { STATUS_LABEL } from '../../../../shared/contracts/demandaStatus';
+import { SETORES_MUNICIPAIS } from '../../../../shared/contracts/setores';
+import { type Dashboard, CORES, fatias, porcento, paramsPeriodo, periodoAnterior, variacao } from '../utils/indicadores';
+
+type Comparacao = 'periodo' | 'ano' | 'nenhum';
+
+// Data de hoje no horário local, no formato do <input type="date"> (AAAA-MM-DD).
+const hoje = () => new Date().toLocaleDateString('en-CA');
+const inicioDoMes = () => `${hoje().slice(0, 8)}01`;
+const formatar = (d: string) => d.split('-').reverse().join('/');
+const filtroPadrao = () => ({ inicio: inicioDoMes(), fim: hoje(), comparar: 'periodo' as Comparacao, setor: '' });
 
 export const Relatorios_gestor: React.FC = () => {
   const navigate = useNavigate();
   const perfil = usePerfil();
+  const ehGestor = perfil.tipo === 'gestor';
 
-  
-  const [dataInicio, setDataInicio] = useState('2024-05-01');
-  const [dataFim, setDataFim] = useState('2024-05-31');
-  const [compararCom, setCompararCom] = useState('Periodo anterior');
-  const [bairroFiltro, setBairroFiltro] = useState('Todos');
+  // Campos do formulário e o filtro efetivamente aplicado (muda só em "Gerar relatório").
+  const [inicio, setInicio] = useState(inicioDoMes);
+  const [fim, setFim] = useState(hoje);
+  const [comparar, setComparar] = useState<Comparacao>('periodo');
+  const [setor, setSetor] = useState('');
+  const [aplicado, setAplicado] = useState(filtroPadrao);
 
-  
-  const [mensagemFeedback, setMensagemFeedback] = useState<string | null>(null);
+  const [atual, setAtual] = useState<Dashboard | null>(null);
+  const [anterior, setAnterior] = useState<Dashboard | null>(null);
+  const [setoresVistos, setSetoresVistos] = useState<string[]>([]);
+  const [erro, setErro] = useState('');
+  const [tentativa, setTentativa] = useState(0);
 
-  
-  const handleLimparFiltros = () => {
-    setDataInicio('2024-05-01');
-    setDataFim('2024-05-31');
-    setCompararCom('Periodo anterior');
-    setBairroFiltro('Todos');
-    setMensagemFeedback('Filtros restaurados para o padrão.');
-    setTimeout(() => setMensagemFeedback(null), 3000);
+  // Número da carga mais recente: resposta de filtro antigo é descartada.
+  const ultima = useRef(0);
+
+  const periodoComparado =
+    aplicado.comparar === 'nenhum' ? null : periodoAnterior(aplicado.inicio, aplicado.fim, aplicado.comparar);
+
+  useEffect(() => {
+    const minha = ++ultima.current;
+    const buscar = (i: string, f: string) =>
+      apiFetch(`/api/admin/dashboard?${paramsPeriodo(aplicado.setor, i, f)}`).then(async (r) => {
+        const c = await r.json().catch(() => null);
+        if (!r.ok || !c?.dados) throw new Error(c?.erro ?? 'Não foi possível gerar o relatório.');
+        return c.dados as Dashboard;
+      });
+    const ant = aplicado.comparar === 'nenhum' ? null : periodoAnterior(aplicado.inicio, aplicado.fim, aplicado.comparar);
+
+    Promise.all([buscar(aplicado.inicio, aplicado.fim), ant ? buscar(ant.inicio, ant.fim) : null])
+      .then(([a, b]) => {
+        if (minha !== ultima.current) return;
+        setAtual(a);
+        setAnterior(b);
+        setErro('');
+        if (!aplicado.setor) setSetoresVistos(Object.keys(a.porSetor ?? {}).filter((s) => s !== 'Sem setor'));
+      })
+      .catch((e) => {
+        if (minha !== ultima.current) return;
+        setAtual(null);
+        setAnterior(null);
+        setErro(e instanceof Error ? e.message : 'Não foi possível gerar o relatório.');
+      });
+  }, [aplicado, tentativa]);
+
+  const gerar = () => {
+    if (!inicio || !fim) return setErro('Informe as duas datas do período.');
+    if (fim < inicio) return setErro('A data final não pode ser antes da inicial.');
+    setAtual(null);
+    setAnterior(null);
+    setErro('');
+    setAplicado({ inicio, fim, comparar, setor: ehGestor ? setor : '' });
   };
 
-  
-  const handleGerarRelatorio = () => {
-    setMensagemFeedback('Relatório atualizado com os parâmetros selecionados!');
-    setTimeout(() => setMensagemFeedback(null), 3000);
+  const limpar = () => {
+    const padrao = filtroPadrao();
+    setInicio(padrao.inicio);
+    setFim(padrao.fim);
+    setComparar(padrao.comparar);
+    setSetor('');
+    setAtual(null);
+    setAnterior(null);
+    setErro('');
+    setAplicado(padrao);
   };
 
+  const rotuloComparacao = aplicado.comparar === 'ano' ? 'mesmo período do ano anterior' : 'período anterior';
+  const nomeSetor = ehGestor ? aplicado.setor || 'Todos os setores' : perfil.setor ?? '';
+  const opcoesSetor = [...new Set([...SETORES_MUNICIPAIS, ...setoresVistos])].sort((a, b) => a.localeCompare(b));
 
-  const handleImprimir = () => {
-    window.print();
+  const linhaVariacao = (a: number, b: number | undefined) => {
+    if (b === undefined) return null;
+    const v = variacao(a, b);
+    if (v === null) return `Sem demandas no ${rotuloComparacao}`;
+    return `${v > 0 ? '▲ +' : v < 0 ? '▼ ' : ''}${v}% vs. ${rotuloComparacao} (${b})`;
   };
 
-  const handleExportarPDF = () => {
-    window.print();
-  };
+  const cards = [
+    { titulo: 'Total de demandas', chave: 'total', cor: 'bg-[#0284c7]', icone: 'M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z' },
+    { titulo: 'Pendentes', chave: 'pendentes', cor: 'bg-[#d97706]', icone: 'M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z' },
+    { titulo: 'Resolvidas', chave: 'resolvidas', cor: 'bg-[#30a838]', icone: 'M5 13l4 4L19 7' },
+    { titulo: 'Em andamento', chave: 'emAndamento', cor: 'bg-sky-500', icone: 'M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15' },
+  ] as const;
+
+  const statusGrafico = atual
+    ? [
+        { rotulo: STATUS_LABEL.PENDENTE, valor: atual.pendentes, cor: '#f59e0b' },
+        { rotulo: STATUS_LABEL.EM_ANALISE, valor: atual.emAnalise, cor: '#a855f7' },
+        { rotulo: STATUS_LABEL.EM_ANDAMENTO, valor: atual.emAndamento, cor: '#0ea5e9' },
+        { rotulo: STATUS_LABEL.CONCLUIDA, valor: atual.resolvidas, cor: '#10b981' },
+        { rotulo: STATUS_LABEL.CANCELADA, valor: atual.canceladas ?? 0, cor: '#94a3b8' },
+      ]
+    : [];
+  const outrosStatus = atual ? atual.total - statusGrafico.reduce((s, i) => s + i.valor, 0) : 0;
+  if (outrosStatus > 0) statusGrafico.push({ rotulo: 'Outros', valor: outrosStatus, cor: '#cbd5e1' });
+
+  const setorGrafico = atual
+    ? Object.entries(atual.porSetor ?? {})
+        .sort((a, b) => b[1] - a[1])
+        .map(([rotulo, v], i) => ({ rotulo, valor: v, cor: CORES[i % CORES.length] }))
+    : [];
+
+  const campo = 'bg-slate-50 border border-slate-300 rounded-lg px-3 py-2 text-xs text-slate-900 font-bold outline-none cursor-pointer';
 
   return (
     <Layout>
@@ -48,14 +131,12 @@ export const Relatorios_gestor: React.FC = () => {
         <header className="flex justify-between items-center bg-white p-5 rounded-xl border border-slate-300 shadow-sm">
           <div>
             <h1 className="text-2xl font-black text-slate-900 flex items-center gap-2">
-              Relatórios do setor: <span className="text-[#30a838]">Saúde</span>
+              Relatórios: <span className="text-[#30a838]">{nomeSetor}</span>
             </h1>
-            <p className="text-xs font-semibold text-slate-500">
-              Acompanhe os dados e indicadores de demanda da sua área
-            </p>
+            <p className="text-xs font-semibold text-slate-500">Acompanhe os dados e indicadores de demanda da sua área</p>
           </div>
 
-          <div className="flex items-center gap-6">
+          <div className="flex items-center gap-6 print:hidden">
             <div className="relative cursor-pointer">
               <div className="p-2 bg-slate-100 rounded-full text-slate-600 hover:bg-slate-200 transition-colors">
                 <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth="2">
@@ -87,449 +168,164 @@ export const Relatorios_gestor: React.FC = () => {
           </div>
         </header>
 
-        {/* MENSAGEM DE FEEDBACK */}
-        {mensagemFeedback && (
-          <div className="bg-[#eaf6eb] border-2 border-[#30a838] text-[#25822b] p-3 rounded-xl font-bold text-xs flex items-center justify-between shadow-sm">
-            <span>{mensagemFeedback}</span>
-            <button onClick={() => setMensagemFeedback(null)} className="text-slate-500 hover:text-black">
-              ✕
+        {/* BARRA DE FILTROS */}
+        <div className="bg-white p-4 rounded-xl border border-slate-300 shadow-sm flex flex-wrap items-end justify-between gap-4 print:hidden">
+          <div className="flex flex-wrap items-end gap-4">
+            <div>
+              <span className="block text-[11px] font-extrabold text-slate-700 mb-1">Período</span>
+              <div className="flex items-center gap-1.5">
+                <label htmlFor="rel-inicio" className="sr-only">Data inicial</label>
+                <input id="rel-inicio" type="date" value={inicio} onChange={(e) => setInicio(e.target.value)} className={campo} />
+                <span className="text-slate-400 text-xs">até</span>
+                <label htmlFor="rel-fim" className="sr-only">Data final</label>
+                <input id="rel-fim" type="date" value={fim} onChange={(e) => setFim(e.target.value)} className={campo} />
+              </div>
+            </div>
+
+            <div>
+              <label htmlFor="rel-comparar" className="block text-[11px] font-extrabold text-slate-700 mb-1">Comparar com</label>
+              <select id="rel-comparar" value={comparar} onChange={(e) => setComparar(e.target.value as Comparacao)} className={campo}>
+                <option value="periodo">Período anterior</option>
+                <option value="ano">Mesmo período do ano anterior</option>
+                <option value="nenhum">Sem comparação</option>
+              </select>
+            </div>
+
+            {ehGestor && (
+              <div>
+                <label htmlFor="rel-setor" className="block text-[11px] font-extrabold text-slate-700 mb-1">Setor</label>
+                <select id="rel-setor" value={setor} onChange={(e) => setSetor(e.target.value)} className={`${campo} min-w-[160px]`}>
+                  <option value="">Todos os setores</option>
+                  {opcoesSetor.map((s) => (
+                    <option key={s} value={s}>{s}</option>
+                  ))}
+                </select>
+              </div>
+            )}
+          </div>
+
+          <div className="flex items-center gap-3">
+            <button
+              onClick={limpar}
+              className="border border-slate-300 hover:bg-slate-50 text-slate-800 font-extrabold text-xs px-4 py-2 rounded-lg transition-colors shadow-sm"
+            >
+              Limpar filtros
+            </button>
+            <button
+              onClick={gerar}
+              className="bg-[#30a838] hover:bg-[#25822b] text-white font-black text-xs px-5 py-2 rounded-lg transition-colors shadow-sm"
+            >
+              Gerar relatório
+            </button>
+          </div>
+        </div>
+
+        {/* AVISO DE ERRO */}
+        {erro && (
+          <div role="alert" className="bg-rose-50 border border-rose-200 text-rose-700 text-sm font-semibold p-4 rounded-xl flex items-center justify-between gap-3 print:hidden">
+            <span>{erro}</span>
+            <button onClick={() => { setErro(''); setTentativa((t) => t + 1); }} className="underline font-bold">
+              Tentar novamente
             </button>
           </div>
         )}
 
-        {/* BARRA DE FILTROS SUPERIOR */}
-        <div className="bg-white p-4 rounded-xl border border-slate-300 shadow-sm flex flex-wrap items-center justify-between gap-4">
-          <div className="flex flex-wrap items-center gap-4">
-            <div>
-              <label className="block text-[11px] font-extrabold text-slate-700 mb-1">Período</label>
-              <div className="flex items-center gap-1.5 bg-slate-50 border border-slate-300 rounded-lg px-3 py-1.5 text-xs text-slate-900 font-bold">
-                <input
-                  type="date"
-                  value={dataInicio}
-                  onChange={(e) => setDataInicio(e.target.value)}
-                  className="bg-transparent outline-none cursor-pointer"
-                />
-                <span className="text-slate-400 font-normal">até</span>
-                <input
-                  type="date"
-                  value={dataFim}
-                  onChange={(e) => setDataFim(e.target.value)}
-                  className="bg-transparent outline-none cursor-pointer"
-                />
-              </div>
-            </div>
+        {/* PERÍODO DO RELATÓRIO (também sai na impressão) */}
+        <p className="text-xs font-bold text-slate-600 px-1">
+          Período: {formatar(aplicado.inicio)} a {formatar(aplicado.fim)}
+          {periodoComparado && ` · Comparando com ${formatar(periodoComparado.inicio)} a ${formatar(periodoComparado.fim)}`}
+          {ehGestor && ` · ${nomeSetor}`}
+        </p>
 
-            <div>
-              <label className="block text-[11px] font-extrabold text-slate-700 mb-1">Comparar com</label>
-              <select
-                value={compararCom}
-                onChange={(e) => setCompararCom(e.target.value)}
-                className="bg-slate-50 border border-slate-300 rounded-lg px-3 py-2 text-xs text-slate-900 font-bold outline-none cursor-pointer"
-              >
-                <option value="Periodo anterior">Periodo anterior</option>
-                <option value="Ano anterior">Ano anterior</option>
-                <option value="Sem comparacao">Sem comparação</option>
-              </select>
-            </div>
-
-            <div>
-              <label className="block text-[11px] font-extrabold text-slate-700 mb-1">Bairro</label>
-              <select
-                value={bairroFiltro}
-                onChange={(e) => setBairroFiltro(e.target.value)}
-                className="bg-slate-50 border border-slate-300 rounded-lg px-3 py-2 text-xs text-slate-900 font-bold outline-none cursor-pointer min-w-[140px]"
-              >
-                <option value="Todos">Todos</option>
-                <option value="Centro">Centro</option>
-                <option value="São Pedro">São Pedro</option>
-                <option value="Vila Nova">Vila Nova</option>
-                <option value="Jardim América">Jardim América</option>
-                <option value="Santa Clara">Santa Clara</option>
-              </select>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-3">
-            <button
-              onClick={handleLimparFiltros}
-              className="border border-slate-300 hover:bg-slate-50 text-slate-800 font-extrabold text-xs px-4 py-2 rounded-lg transition-colors flex items-center gap-1.5 shadow-sm"
-            >
-              <span>Limpar filtros</span>
-              <svg className="w-3.5 h-3.5 text-slate-600" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth="2">
-                <path strokeLinecap="round" strokeLinejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
-              </svg>
-            </button>
-
-            <button
-              onClick={handleGerarRelatorio}
-              className="bg-[#30a838] hover:bg-[#25822b] text-white font-black text-xs px-5 py-2 rounded-lg transition-colors flex items-center gap-2 shadow-sm"
-            >
-              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth="2">
-                <path strokeLinecap="round" strokeLinejoin="round" d="M9 17v-2m3 2v-4m3 4v-6m2 10H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
-              </svg>
-              <span>Gerar relatório</span>
-            </button>
-          </div>
-        </div>
-
-        {/* CARDS DE RESUMO / INDICADORES (4 CARDS DO FIGMA) */}
+        {/* CARDS */}
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-          <div className="bg-white p-4 rounded-xl border border-slate-300 shadow-sm flex items-center gap-3.5">
-            <div className="w-11 h-11 rounded-full bg-[#0284c7] flex items-center justify-center text-white flex-shrink-0 shadow-sm">
-              <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth="2">
-                <path strokeLinecap="round" strokeLinejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
-              </svg>
+          {cards.map((c) => (
+            <div key={c.chave} className="bg-white p-4 rounded-xl border border-slate-300 shadow-sm flex items-center gap-3.5">
+              <div className={`w-11 h-11 rounded-full ${c.cor} flex items-center justify-center text-white flex-shrink-0 shadow-sm`}>
+                <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth="2">
+                  <path strokeLinecap="round" strokeLinejoin="round" d={c.icone} />
+                </svg>
+              </div>
+              <div>
+                <p className="text-[11px] font-bold text-slate-700">{c.titulo}</p>
+                <span className="text-2xl font-black text-slate-900 leading-tight block">{atual ? atual[c.chave] ?? 0 : '—'}</span>
+                {atual && (
+                  <p className="text-[10px] font-bold text-slate-500">{linhaVariacao(atual[c.chave] ?? 0, anterior ? anterior[c.chave] ?? 0 : undefined)}</p>
+                )}
+              </div>
             </div>
-            <div>
-              <p className="text-[11px] font-bold text-slate-700">Total de demandas</p>
-              <span className="text-2xl font-black text-slate-900 leading-tight block">128</span>
-              <p className="text-[10px] font-extrabold text-[#30a838]">+ 18% <span className="font-normal text-slate-500">em relação ao período anterior</span></p>
-            </div>
-          </div>
-
-          <div className="bg-white p-4 rounded-xl border border-slate-300 shadow-sm flex items-center gap-3.5">
-            <div className="w-11 h-11 rounded-full bg-[#d97706] flex items-center justify-center text-white flex-shrink-0 shadow-sm">
-              <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth="2">
-                <path strokeLinecap="round" strokeLinejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
-              </svg>
-            </div>
-            <div>
-              <p className="text-[11px] font-bold text-slate-700">Pendentes</p>
-              <span className="text-2xl font-black text-slate-900 leading-tight block">34</span>
-              <p className="text-[10px] font-extrabold text-[#30a838]">- 8% <span className="font-normal text-slate-500">em relação ao período anterior</span></p>
-            </div>
-          </div>
-
-          <div className="bg-white p-4 rounded-xl border border-slate-300 shadow-sm flex items-center gap-3.5">
-            <div className="w-11 h-11 rounded-full bg-[#30a838] flex items-center justify-center text-white flex-shrink-0 shadow-sm">
-              <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth="2.5">
-                <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
-              </svg>
-            </div>
-            <div>
-              <p className="text-[11px] font-bold text-slate-700">Resolvidas</p>
-              <span className="text-2xl font-black text-slate-900 leading-tight block">72</span>
-              <p className="text-[10px] font-extrabold text-[#30a838]">+ 25% <span className="font-normal text-slate-500">em relação ao período anterior</span></p>
-            </div>
-          </div>
-
-          <div className="bg-white p-4 rounded-xl border border-slate-300 shadow-sm flex items-center gap-3.5">
-            <div className="w-11 h-11 rounded-full bg-[#0284c7] flex items-center justify-center text-white flex-shrink-0 shadow-sm">
-              <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth="2">
-                <path strokeLinecap="round" strokeLinejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
-              </svg>
-            </div>
-            <div>
-              <p className="text-[11px] font-bold text-slate-700">Tempo médio de resolução</p>
-              <span className="text-2xl font-black text-slate-900 leading-tight block">5,2 dias</span>
-              <p className="text-[10px] font-extrabold text-[#30a838]">- 1,2 dias <span className="font-normal text-slate-500">em relação ao período anterior</span></p>
-            </div>
-          </div>
+          ))}
         </div>
 
-        {/* SEÇÃO DO MEIO: 3 GRÁFICOS (DONUT, BARRAS CATEGORIA, BARRAS TOP 5) */}
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-          
-          {/* 1. Demandas por status (Donut) */}
-          <div className="bg-white p-4 rounded-xl border border-slate-300 shadow-sm flex flex-col justify-between">
+        {/* GRÁFICOS */}
+        <div className={`grid grid-cols-1 gap-4 ${ehGestor ? 'md:grid-cols-2' : ''}`}>
+          <div className="bg-white p-4 rounded-xl border border-slate-300 shadow-sm">
             <h3 className="text-xs font-black text-slate-900 mb-3">Demandas por status</h3>
-            
-            <div className="flex items-center justify-between gap-3">
-              {/* Gráfico de Rosca (Conic Gradient) */}
-              <div
-                className="w-28 h-28 rounded-full relative flex items-center justify-center flex-shrink-0"
-                style={{
-                  background: 'conic-gradient(#7e22ce 0% 26.6%, #ec4899 26.6% 43.8%, #f43f5e 43.8% 100%)',
-                  borderRadius: '50%'
-                }}
-              >
-                <div className="w-16 h-16 bg-white rounded-full"></div>
-              </div>
-
-              {/* Legenda Lateral */}
-              <div className="space-y-2 text-[11px] w-full font-bold">
-                <div className="flex items-center gap-2">
-                  <span className="w-2.5 h-2.5 rounded-full bg-[#7e22ce] flex-shrink-0"></span>
-                  <span className="text-slate-700">Pendentes</span>
-                  <span className="ml-auto text-slate-900 font-black">34 (26,6%)</span>
+            {atual ? (
+              <div className="flex items-center gap-4">
+                <div
+                  className="w-28 h-28 rounded-full flex items-center justify-center flex-shrink-0"
+                  style={{ background: fatias(statusGrafico), borderRadius: '50%' }}
+                  aria-hidden="true"
+                >
+                  <div className="w-16 h-16 bg-white rounded-full"></div>
                 </div>
-                <div className="flex items-center gap-2">
-                  <span className="w-2.5 h-2.5 rounded-full bg-[#ec4899] flex-shrink-0"></span>
-                  <span className="text-slate-700">Em andamento</span>
-                  <span className="ml-auto text-slate-900 font-black">22 (17,2%)</span>
-                </div>
-                <div className="flex items-center gap-2">
-                  <span className="w-2.5 h-2.5 rounded-full bg-[#f43f5e] flex-shrink-0"></span>
-                  <span className="text-slate-700">Resolvidas</span>
-                  <span className="ml-auto text-slate-900 font-black">72 (56,2%)</span>
+                <div className="space-y-2 text-[11px] w-full font-bold">
+                  {statusGrafico.map((i) => (
+                    <div key={i.rotulo} className="flex items-center gap-2">
+                      <span className="w-2.5 h-2.5 rounded-full flex-shrink-0" style={{ background: i.cor }}></span>
+                      <span className="text-slate-700">{i.rotulo}</span>
+                      <span className="ml-auto text-slate-900 font-black">
+                        {i.valor} ({porcento(i.valor, atual.total)}%)
+                      </span>
+                    </div>
+                  ))}
                 </div>
               </div>
-            </div>
-
-            <div className="pt-3 border-t border-slate-100 mt-3 text-[10px] font-bold text-slate-500">
-              Total: 128 demandas
-            </div>
+            ) : (
+              <p role="status" className="text-xs text-slate-400">{erro ? '—' : 'Carregando...'}</p>
+            )}
+            {atual && <p className="pt-3 border-t border-slate-100 mt-3 text-[10px] font-bold text-slate-500">Total: {atual.total} demandas</p>}
           </div>
 
-          {/* 2. Demandas por categoria (Barras Verdes) */}
-          <div className="bg-white p-4 rounded-xl border border-slate-300 shadow-sm flex flex-col justify-between">
-            <h3 className="text-xs font-black text-slate-900 mb-2">Demandas por categoria</h3>
-            
-            <div className="space-y-2 text-[11px] font-bold">
-              <div className="flex items-center gap-2">
-                <span className="w-20 text-slate-700 font-semibold">Consultas</span>
-                <div className="flex-1 bg-slate-100 h-2.5 rounded-full overflow-hidden">
-                  <div className="bg-[#30a838] h-full rounded-full w-[29.7%]"></div>
-                </div>
-                <span className="text-slate-900 font-black w-14 text-right">38 (29,7%)</span>
-              </div>
-
-              <div className="flex items-center gap-2">
-                <span className="w-20 text-slate-700 font-semibold">Medicamentos</span>
-                <div className="flex-1 bg-slate-100 h-2.5 rounded-full overflow-hidden">
-                  <div className="bg-[#30a838] h-full rounded-full w-[19.5%]"></div>
-                </div>
-                <span className="text-slate-900 font-black w-14 text-right">25 (19,5%)</span>
-              </div>
-
-              <div className="flex items-center gap-2">
-                <span className="w-20 text-slate-700 font-semibold">Exames</span>
-                <div className="flex-1 bg-slate-100 h-2.5 rounded-full overflow-hidden">
-                  <div className="bg-[#30a838] h-full rounded-full w-[15.6%]"></div>
-                </div>
-                <span className="text-slate-900 font-black w-14 text-right">20 (15,6%)</span>
-              </div>
-
-              <div className="flex items-center gap-2">
-                <span className="w-20 text-slate-700 font-semibold">Estrutura</span>
-                <div className="flex-1 bg-slate-100 h-2.5 rounded-full overflow-hidden">
-                  <div className="bg-[#30a838] h-full rounded-full w-[14.1%]"></div>
-                </div>
-                <span className="text-slate-900 font-black w-14 text-right">18 (14,1%)</span>
-              </div>
-
-              <div className="flex items-center gap-2">
-                <span className="w-20 text-slate-700 font-semibold">Outros</span>
-                <div className="flex-1 bg-slate-100 h-2.5 rounded-full overflow-hidden">
-                  <div className="bg-[#30a838] h-full rounded-full w-[21.1%]"></div>
-                </div>
-                <span className="text-slate-900 font-black w-14 text-right">27 (21,1%)</span>
-              </div>
+          {ehGestor && (
+            <div className="bg-white p-4 rounded-xl border border-slate-300 shadow-sm">
+              <h3 className="text-xs font-black text-slate-900 mb-3">Demandas por setor</h3>
+              {atual ? (
+                setorGrafico.length ? (
+                  <div className="space-y-2 text-[11px] font-bold">
+                    {setorGrafico.map((i) => (
+                      <div key={i.rotulo} className="flex items-center gap-2">
+                        <span className="w-28 text-slate-700 truncate" title={i.rotulo}>{i.rotulo}</span>
+                        <div className="flex-1 bg-slate-100 rounded-full h-2.5">
+                          <div className="h-2.5 rounded-full" style={{ width: `${porcento(i.valor, atual.total)}%`, background: i.cor }}></div>
+                        </div>
+                        <span className="w-20 text-right text-slate-900 font-black">
+                          {i.valor} ({porcento(i.valor, atual.total)}%)
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="text-xs text-slate-400">Nenhuma demanda no período.</p>
+                )
+              ) : (
+                <p role="status" className="text-xs text-slate-400">{erro ? '—' : 'Carregando...'}</p>
+              )}
             </div>
-
-            <div className="pt-3 border-t border-slate-100 mt-2 text-[10px] font-bold text-slate-500">
-              Total: 128 demandas
-            </div>
-          </div>
-
-          {/* 3. Demandas por bairro (Top 5) (Barras Azuis) */}
-          <div className="bg-white p-4 rounded-xl border border-slate-300 shadow-sm flex flex-col justify-between">
-            <h3 className="text-xs font-black text-slate-900 mb-2">Demandas por bairro (Top 5)</h3>
-            
-            <div className="space-y-2 text-[11px] font-bold">
-              <div className="flex items-center gap-2">
-                <span className="w-24 text-slate-700 font-semibold">Centro</span>
-                <div className="flex-1 bg-slate-100 h-2.5 rounded-full overflow-hidden">
-                  <div className="bg-[#3b82f6] h-full rounded-full w-[85%]"></div>
-                </div>
-                <span className="text-slate-900 font-black w-6 text-right">28</span>
-              </div>
-
-              <div className="flex items-center gap-2">
-                <span className="w-24 text-slate-700 font-semibold">São Pedro</span>
-                <div className="flex-1 bg-slate-100 h-2.5 rounded-full overflow-hidden">
-                  <div className="bg-[#3b82f6] h-full rounded-full w-[65%]"></div>
-                </div>
-                <span className="text-slate-900 font-black w-6 text-right">21</span>
-              </div>
-
-              <div className="flex items-center gap-2">
-                <span className="w-24 text-slate-700 font-semibold">Vila Nova</span>
-                <div className="flex-1 bg-slate-100 h-2.5 rounded-full overflow-hidden">
-                  <div className="bg-[#3b82f6] h-full rounded-full w-[50%]"></div>
-                </div>
-                <span className="text-slate-900 font-black w-6 text-right">17</span>
-              </div>
-
-              <div className="flex items-center gap-2">
-                <span className="w-24 text-slate-700 font-semibold">Jardim América</span>
-                <div className="flex-1 bg-slate-100 h-2.5 rounded-full overflow-hidden">
-                  <div className="bg-[#3b82f6] h-full rounded-full w-[40%]"></div>
-                </div>
-                <span className="text-slate-900 font-black w-6 text-right">14</span>
-              </div>
-
-              <div className="flex items-center gap-2">
-                <span className="w-24 text-slate-700 font-semibold">Santa Clara</span>
-                <div className="flex-1 bg-slate-100 h-2.5 rounded-full overflow-hidden">
-                  <div className="bg-[#3b82f6] h-full rounded-full w-[30%]"></div>
-                </div>
-                <span className="text-slate-900 font-black w-6 text-right">11</span>
-              </div>
-            </div>
-
-            <div className="pt-3 border-t border-slate-100 mt-2 text-[10px] font-bold text-slate-500">
-              Total: 91 demandas
-            </div>
-          </div>
-
+          )}
         </div>
 
-        {/* SEÇÃO INFERIOR: TABELA DE BAIRROS + GRÁFICO DE LINHA */}
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
-          
-          {/* Tabela de Bairros (6/12) */}
-          <div className="lg:col-span-6 bg-white rounded-xl border border-slate-300 p-4 shadow-sm space-y-3">
-            <h3 className="text-xs font-black text-slate-900">Demandas por bairro</h3>
-
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs font-bold text-slate-800">
-                <thead className="bg-slate-50 text-slate-600 font-extrabold border-b border-slate-200">
-                  <tr>
-                    <th className="p-2">Bairro</th>
-                    <th className="p-2 text-center">Pendentes</th>
-                    <th className="p-2 text-center">Em andamento</th>
-                    <th className="p-2 text-center">Resolvidas</th>
-                    <th className="p-2 text-center">Total</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100">
-                  <tr className="hover:bg-slate-50">
-                    <td className="p-2 font-bold text-slate-900">Centro</td>
-                    <td className="p-2 text-center">10</td>
-                    <td className="p-2 text-center">8</td>
-                    <td className="p-2 text-center">28</td>
-                    <td className="p-2 text-center font-black">46</td>
-                  </tr>
-                  <tr className="hover:bg-slate-50">
-                    <td className="p-2 font-bold text-slate-900">São Pedro</td>
-                    <td className="p-2 text-center">6</td>
-                    <td className="p-2 text-center">4</td>
-                    <td className="p-2 text-center">21</td>
-                    <td className="p-2 text-center font-black">31</td>
-                  </tr>
-                  <tr className="hover:bg-slate-50">
-                    <td className="p-2 font-bold text-slate-900">Vila Nova</td>
-                    <td className="p-2 text-center">5</td>
-                    <td className="p-2 text-center">3</td>
-                    <td className="p-2 text-center">17</td>
-                    <td className="p-2 text-center font-black">25</td>
-                  </tr>
-                  <tr className="hover:bg-slate-50">
-                    <td className="p-2 font-bold text-slate-900">Jardim América</td>
-                    <td className="p-2 text-center">4</td>
-                    <td className="p-2 text-center">2</td>
-                    <td className="p-2 text-center">14</td>
-                    <td className="p-2 text-center font-black">20</td>
-                  </tr>
-                  <tr className="hover:bg-slate-50">
-                    <td className="p-2 font-bold text-slate-900">Santa Clara</td>
-                    <td className="p-2 text-center">3</td>
-                    <td className="p-2 text-center">2</td>
-                    <td className="p-2 text-center">11</td>
-                    <td className="p-2 text-center font-black">16</td>
-                  </tr>
-                  <tr className="hover:bg-slate-50">
-                    <td className="p-2 font-bold text-slate-900">Outros</td>
-                    <td className="p-2 text-center">6</td>
-                    <td className="p-2 text-center">3</td>
-                    <td className="p-2 text-center">9</td>
-                    <td className="p-2 text-center font-black">18</td>
-                  </tr>
-                  <tr className="bg-slate-100 font-black border-t-2 border-slate-300">
-                    <td className="p-2 text-slate-900">Total</td>
-                    <td className="p-2 text-center">34</td>
-                    <td className="p-2 text-center">22</td>
-                    <td className="p-2 text-center">72</td>
-                    <td className="p-2 text-center text-[#30a838]">128</td>
-                  </tr>
-                </tbody>
-              </table>
-            </div>
-          </div>
-
-          {/* Gráfico de Linha: Evolução por Semana (6/12) */}
-          <div className="lg:col-span-6 bg-white rounded-xl border border-slate-300 p-4 shadow-sm flex flex-col justify-between space-y-3">
-            <h3 className="text-xs font-black text-slate-900">Evolução de demandas (por semana)</h3>
-
-            {/* Renderização de Gráfico SVG de Linha Verdadeiro */}
-            <div className="w-full h-44 relative flex items-end">
-              <svg className="w-full h-full overflow-visible" viewBox="0 0 400 120">
-                {/* Linhas de Grade de Fundo */}
-                <line x1="0" y1="20" x2="400" y2="20" stroke="#f1f5f9" strokeWidth="1" />
-                <line x1="0" y1="50" x2="400" y2="50" stroke="#f1f5f9" strokeWidth="1" />
-                <line x1="0" y1="80" x2="400" y2="80" stroke="#f1f5f9" strokeWidth="1" />
-                <line x1="0" y1="110" x2="400" y2="110" stroke="#f1f5f9" strokeWidth="1" />
-
-                {/* Linha do Gráfico */}
-                <polyline
-                  fill="none"
-                  stroke="#30a838"
-                  strokeWidth="3"
-                  points="30,85 110,75 190,50 270,75 360,25"
-                />
-
-                {/* Pontos Marcadores Verdes */}
-                <circle cx="30" cy="85" r="5" fill="white" stroke="#30a838" strokeWidth="3" />
-                <circle cx="110" cy="75" r="5" fill="white" stroke="#30a838" strokeWidth="3" />
-                <circle cx="190" cy="50" r="5" fill="white" stroke="#30a838" strokeWidth="3" />
-                <circle cx="270" cy="75" r="5" fill="white" stroke="#30a838" strokeWidth="3" />
-                <circle cx="360" cy="25" r="5" fill="white" stroke="#30a838" strokeWidth="3" />
-              </svg>
-            </div>
-
-            {/* Eixo X - Datas */}
-            <div className="flex justify-between text-[10px] font-bold text-slate-500 px-2 pt-1 border-t border-slate-100">
-              <span>28/04 - 04/05</span>
-              <span>05/05 - 11/05</span>
-              <span>12/05 - 18/05</span>
-              <span>19/05 - 25/05</span>
-              <span>26/05 - 31/05</span>
-            </div>
-
-            {/* Legenda do Gráfico */}
-            <div className="flex items-center justify-center gap-2 pt-2 text-[11px] font-bold text-slate-700">
-              <span className="w-3 h-3 rounded-full bg-[#30a838]"></span>
-              <span>Total de demandas</span>
-            </div>
-          </div>
-
+        {/* IMPRIMIR */}
+        <div className="flex justify-end print:hidden">
+          <button
+            onClick={() => window.print()}
+            disabled={!atual}
+            className="border border-slate-400 hover:bg-slate-50 text-slate-900 font-extrabold text-xs px-5 py-2.5 rounded-lg transition-colors shadow-sm disabled:opacity-50"
+          >
+            Imprimir / salvar PDF
+          </button>
         </div>
-
-        {/* RODAPÉ: BARRA INFORMATIVA E BOTÕES DE EXPORTAÇÃO */}
-        <div className="flex flex-wrap items-center justify-between gap-4 pt-2">
-          {/* Caixa Informativa */}
-          <div className="bg-white border border-slate-300 rounded-xl px-4 py-3 flex items-center gap-3 text-xs font-extrabold text-slate-800 flex-1 shadow-sm">
-            <div className="w-5 h-5 rounded-full border-2 border-slate-700 flex items-center justify-center text-slate-800 text-xs font-black flex-shrink-0">
-              i
-            </div>
-            <span>Relatório referente ao período de 01/05/2024 até 31/05/2024 do setor Saúde</span>
-          </div>
-
-          {/* Botões Imprimir e Exportar PDF */}
-          <div className="flex items-center gap-3">
-            <button
-              onClick={handleImprimir}
-              className="bg-white border border-slate-400 hover:bg-slate-50 text-slate-900 font-extrabold text-xs px-5 py-3 rounded-xl transition-colors flex items-center gap-2 shadow-sm"
-            >
-              <svg className="w-4 h-4 text-slate-800" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth="2">
-                <path strokeLinecap="round" strokeLinejoin="round" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z" />
-              </svg>
-              <span>Imprimir</span>
-            </button>
-
-            <button
-              onClick={handleExportarPDF}
-              className="bg-[#30a838] hover:bg-[#25822b] text-white font-black text-xs px-6 py-3 rounded-xl transition-colors flex items-center gap-2 shadow-sm"
-            >
-              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth="2">
-                <path strokeLinecap="round" strokeLinejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
-              </svg>
-              <span>Exportar PDF</span>
-            </button>
-          </div>
-        </div>
-
       </div>
     </Layout>
   );

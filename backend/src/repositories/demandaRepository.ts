@@ -1,10 +1,13 @@
 import { db } from '../config/firebase.js';
 import type { Demanda } from "../models/demandaModel.js";
+import type { ReservaUpload } from '../models/reservaUploadModel.js';
 import logger from '../utils/logger.js';
 import { AppError } from '../utils/AppError.js';
 import { CLASSIFICADOR_CONFIG } from '../config/classificadorConfig.js';
 import { StatusProcessamentoClassificacao, type SugestaoClassificacao } from '@falacidadao/shared';
 import crypto from 'node:crypto';
+import { calcularHashToken, expirarReservaSeVencida } from '../services/reservaUploadService.js';
+import { verificarExistenciaObjetoStorage, extrairReferenciaEstavel } from '../services/storageService.js';
 
 export const salvarDemanda = async (demanda: Demanda): Promise<string> => {
     const docRef = db.collection('demandas').doc();
@@ -32,6 +35,187 @@ export const salvarDemanda = async (demanda: Demanda): Promise<string> => {
 
     await batch.commit();
     return docRef.id;
+};
+
+/**
+ * Persiste a demanda vinculada a uma reserva temporária de upload de forma estritamente transacional.
+ * Bloqueia concorrência, impede reutilização de fotos e realiza a verificação de storage fora do callback transacional.
+ */
+export const salvarDemandaComReserva = async (
+    demanda: Demanda,
+    uploadToken: string
+): Promise<{ id: string; storagePath: string }> => {
+    const hash = calcularHashToken(uploadToken);
+    const reservaRef = db.collection('uploads_pendentes').doc(hash);
+    const demandaRef = db.collection('demandas').doc();
+    const histRef = demandaRef.collection('historico').doc();
+
+    // 1. Verificação prévia e checagem física de storage FORA do callback transacional do Firestore
+    // Evita retentativas de I/O de rede e latência prolongada em caso de concorrência no Firestore
+    const snapshotPrevio = await reservaRef.get();
+
+    if (!snapshotPrevio.exists) {
+        throw new AppError(
+            'Reserva de upload não encontrada ou token inválido.',
+            400,
+            'E_UPLOAD_RESERVA_INVALIDA'
+        );
+    }
+
+    const reservaPrevia = snapshotPrevio.data() as ReservaUpload;
+
+    if (reservaPrevia.status === 'consumido') {
+        throw new AppError(
+            'Esta imagem já foi associada a outra demanda e não pode ser reutilizada.',
+            409,
+            'E_UPLOAD_RESERVA_CONSUMIDA'
+        );
+    }
+
+    if (reservaPrevia.status !== 'pendente') {
+        throw new AppError(
+            `Reserva de upload inativa ou em estado inválido (${reservaPrevia.status}).`,
+            400,
+            'E_UPLOAD_RESERVA_INVALIDA'
+        );
+    }
+
+    const agoraPrevia = new Date();
+    if (new Date(reservaPrevia.expira_em) < agoraPrevia) {
+        await expirarReservaSeVencida(reservaRef);
+        throw new AppError(
+            'A reserva de upload expirou. Envie a foto novamente antes de submeter.',
+            400,
+            'E_UPLOAD_RESERVA_EXPIRADA'
+        );
+    }
+
+    // Verifica a existência física do arquivo no storage fora do callback da transação
+    if (reservaPrevia.provedor === 'supabase') {
+        const existe = await verificarExistenciaObjetoStorage(reservaPrevia.storagePath);
+        if (!existe) {
+            logger.warn('[OBJETO AUSENTE NO STORAGE]', {
+                operacao: 'demanda_objeto_ausente',
+                tokenHash: hash,
+                storagePath: reservaPrevia.storagePath
+            });
+            await reservaRef.update({
+                status: 'orfao',
+                atualizado_em: new Date().toISOString()
+            }).catch(() => {});
+            throw new AppError(
+                'O arquivo de imagem não foi encontrado no serviço de armazenamento.',
+                404,
+                'E_STORAGE_OBJETO_NAO_ENCONTRADO'
+            );
+        }
+    }
+
+    // 2. Transação atômica pura do Firestore (apenas operações de banco, sem I/O de rede externo)
+    type ResultadoTxDemanda =
+        | { tipo: 'sucesso'; id: string; storagePath: string }
+        | { tipo: 'expirado' }
+        | { tipo: 'consumido' }
+        | { tipo: 'invalido'; status: string };
+
+    const resultado = await db.runTransaction<ResultadoTxDemanda>(async (transaction) => {
+        const snapshot = await transaction.get(reservaRef);
+
+        if (!snapshot.exists) {
+            throw new AppError(
+                'Reserva de upload não encontrada ou token inválido.',
+                400,
+                'E_UPLOAD_RESERVA_INVALIDA'
+            );
+        }
+
+        const reserva = snapshot.data() as ReservaUpload;
+
+        if (reserva.status === 'consumido') {
+            return { tipo: 'consumido' };
+        }
+
+        if (reserva.status !== 'pendente') {
+            return { tipo: 'invalido', status: reserva.status };
+        }
+
+        const agora = new Date();
+        if (new Date(reserva.expira_em) < agora) {
+            transaction.update(reservaRef, {
+                status: 'expirado',
+                atualizado_em: agora.toISOString()
+            });
+            return { tipo: 'expirado' };
+        }
+
+        if (reserva.storagePath !== reservaPrevia.storagePath) {
+            throw new AppError(
+                'Inconsistência detectada nos metadados da reserva de upload.',
+                400,
+                'E_UPLOAD_RESERVA_INVALIDA'
+            );
+        }
+
+        const { cpf, ...demandaParaSalvar } = demanda;
+        const storagePathFinal = extrairReferenciaEstavel(reserva.storagePath);
+
+        transaction.set(demandaRef, {
+            ...demandaParaSalvar,
+            fotoUrl: storagePathFinal,
+            data_atualizacao: demanda.data_atualizacao || demanda.data_criacao
+        });
+
+        transaction.set(histRef, {
+            data: demanda.data_criacao,
+            acao: 'Demanda registrada',
+            autor: 'Cidadão',
+            titulo: 'Demanda registrada',
+            descricao: 'Abertura de manifestação pelo cidadão',
+            autor_tipo: 'cidadao',
+            autor_nome: 'Cidadão'
+        });
+
+        transaction.update(reservaRef, {
+            status: 'consumido',
+            demanda_id: demandaRef.id,
+            consumido_em: agora.toISOString()
+        });
+
+        return {
+            tipo: 'sucesso',
+            id: demandaRef.id,
+            storagePath: storagePathFinal || reserva.storagePath
+        };
+    });
+
+    if (resultado.tipo === 'expirado') {
+        throw new AppError(
+            'A reserva de upload expirou. Envie a foto novamente antes de submeter.',
+            400,
+            'E_UPLOAD_RESERVA_EXPIRADA'
+        );
+    }
+
+    if (resultado.tipo === 'consumido') {
+        throw new AppError(
+            'Esta imagem já foi associada a outra demanda e não pode ser reutilizada.',
+            409,
+            'E_UPLOAD_RESERVA_CONSUMIDA'
+        );
+    }
+
+    if (resultado.tipo === 'invalido') {
+        throw new AppError(
+            `Reserva de upload inativa ou em estado inválido (${resultado.status}).`,
+            400,
+            'E_UPLOAD_RESERVA_INVALIDA'
+        );
+    }
+
+    return {
+        id: resultado.id,
+        storagePath: resultado.storagePath
+    };
 };
 
 export const buscarPorProtocoloECpfHash = async (

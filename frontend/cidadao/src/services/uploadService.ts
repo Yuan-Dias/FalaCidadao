@@ -7,11 +7,23 @@ export interface UploadResponse {
   sucesso: boolean;
   mensagem: string;
   url: string;
+  previewUrl?: string;
+  uploadToken: string;
+  expiraEm?: string;
+  storagePath?: string;
+  uploadId?: string;
   detalhes?: {
     nomeOriginal: string;
     tipo: string;
     tamanho: number;
   };
+}
+
+export interface UploadResultado {
+  url: string;
+  uploadToken: string;
+  expiraEm?: string;
+  storagePath?: string;
 }
 
 export const uploadService = {
@@ -29,7 +41,7 @@ export const uploadService = {
     }
   },
 
-  async uploadFoto(arquivo: File): Promise<string> {
+  async uploadFoto(arquivo: File): Promise<UploadResultado> {
     this.validarArquivo(arquivo);
 
     const formData = new FormData();
@@ -41,6 +53,11 @@ export const uploadService = {
       },
     });
 
-    return response.data.url;
+    return {
+      url: response.data.previewUrl || response.data.url,
+      uploadToken: response.data.uploadToken,
+      expiraEm: response.data.expiraEm,
+      storagePath: response.data.storagePath,
+    };
   },
 };

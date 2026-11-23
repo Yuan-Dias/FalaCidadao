@@ -1,13 +1,16 @@
 import type { Request, Response, NextFunction } from 'express';
 import { Readable } from 'node:stream';
+import crypto from 'node:crypto';
 import { AppError } from '../utils/AppError.js';
 import { salvarFoto } from '../services/storageService.js';
+import { criarReservaUpload } from '../services/reservaUploadService.js';
 import logger from '../utils/logger.js';
 
 const MIMES_PERMITIDOS = ['image/jpeg', 'image/png', 'image/webp'];
 const TAMANHO_MAXIMO_BYTES = 10 * 1024 * 1024; // 10MB
 
 export const fazerUploadFoto = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+    const uploadId = crypto.randomUUID();
     try {
         const contentType = req.headers['content-type'] || '';
         if (!contentType.includes('multipart/form-data')) {
@@ -42,15 +45,49 @@ export const fazerUploadFoto = async (req: Request, res: Response, next: NextFun
         }
 
         const resultado = await salvarFoto(file);
+        logger.info('[UPLOAD STORAGE CONCLUIDO]', {
+            operacao: 'upload_storage',
+            uploadId,
+            storagePath: resultado.storagePath,
+            tamanho: resultado.tamanho,
+            provedor: resultado.provedor
+        });
+
+        // Cria a reserva temporária de upload vinculada ao arquivo gravado
+        let reserva;
+        try {
+            reserva = await criarReservaUpload({
+                storagePath: resultado.storagePath || resultado.url,
+                nomeOriginal: resultado.nomeOriginal,
+                mimeType: resultado.tipo,
+                tamanhoBytes: resultado.tamanho,
+                provedor: resultado.provedor
+            });
+        } catch (reservaError: any) {
+            logger.error('[RESERVA FALHOU - OBJETO ORFAO POTENCIAL]', {
+                operacao: 'reserva_firestore_falha',
+                uploadId,
+                storagePath: resultado.storagePath,
+                provedor: resultado.provedor,
+                erro: reservaError?.message || reservaError
+            });
+            throw reservaError;
+        }
 
         res.status(201).json({
             sucesso: true,
-            mensagem: 'Upload realizado com sucesso!',
+            mensagem: 'Upload realizado com sucesso! Utilize o token de reserva para vincular à demanda.',
             url: resultado.url,
+            previewUrl: resultado.url,
+            uploadToken: reserva.uploadToken,
+            expiraEm: reserva.expiraEm,
+            storagePath: resultado.storagePath,
+            uploadId,
             detalhes: {
                 nomeOriginal: resultado.nomeOriginal,
                 tipo: resultado.tipo,
                 tamanho: resultado.tamanho,
+                provedor: resultado.provedor
             },
         });
     } catch (error) {

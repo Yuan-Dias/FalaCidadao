@@ -2,11 +2,19 @@
 import { app } from './app.js';
 import { classificadorSetorService } from './services/classificadorSetorService.js';
 import { classificadorWorker } from './services/classificadorWorker.js';
+import { validarConfiguracaoProducao } from './config/supabase.js';
 import logger from './utils/logger.js';
 
 const PORT = process.env.PORT || 3000;
 
 async function iniciarServidor() {
+    // 1. Validação estrita de infraestrutura em produção antes de abrir portas (Fail-Fast)
+    const validacaoSupabase = validarConfiguracaoProducao();
+    if (!validacaoSupabase.valido) {
+        logger.error(`[FATAL BOOT] Falha na validação de inicialização do Supabase Storage: ${validacaoSupabase.motivo}`);
+        throw new Error(`Inicialização abortada em produção: ${validacaoSupabase.motivo}`);
+    }
+
     // Warm-up controlado do classificador inteligente
     try {
         await classificadorSetorService.inicializar();

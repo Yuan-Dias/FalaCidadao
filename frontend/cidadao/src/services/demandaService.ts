@@ -6,6 +6,7 @@ export interface CriarDemandaPayload {
   descricao: string;
   endereco?: string | null;
   fotoUrl?: string | null;
+  uploadToken?: string | null;
   latitude?: number | null;
   longitude?: number | null;
   accuracy?: number | null;
@@ -101,6 +102,7 @@ export const demandaService = {
       descricao: payload.descricao.trim(),
       endereco: enderecoNormalizado,
       fotoUrl: payload.fotoUrl ?? null,
+      uploadToken: payload.uploadToken ?? null,
       latitude: payload.latitude ?? null,
       longitude: payload.longitude ?? null,
       accuracy: payload.accuracy ?? null,

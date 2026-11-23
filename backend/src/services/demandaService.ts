@@ -1,5 +1,6 @@
 import {
     salvarDemanda,
+    salvarDemandaComReserva,
     buscarPorProtocoloECpf,
     buscarPorProtocoloECpfHash,
     listarPorCpf,
@@ -13,7 +14,9 @@ import { obterProximoProtocolo } from './protocoloService.js';
 import { sugerirSetor } from "./sugestaoSetorService.js";
 import { gerarCpfHash, normalizarCpf } from '../utils/cpfHash.js';
 import { cifrarCpf } from '../utils/cpfCifra.js';
-import { classificadorWorker } from './classificadorWorker.js';
+import { extrairReferenciaEstavel } from './storageService.js';
+import { extrairTokenDeEntrada } from './reservaUploadService.js';
+import { AppError } from '../utils/AppError.js';
 
 export const registrarDemanda = async (
     cpf: string,
@@ -23,7 +26,8 @@ export const registrarDemanda = async (
     latitude?: number | null,
     longitude?: number | null,
     accuracy?: number | null,
-    origem_endereco?: 'manual' | 'geocodificacao' | null
+    origem_endereco?: 'manual' | 'geocodificacao' | null,
+    uploadToken?: string | null
 ): Promise<{ protocolo: string; demanda: Demanda }> => {
     const protocolo = await obterProximoProtocolo();
     const setorSugerido = sugerirSetor(descricao);
@@ -38,6 +42,13 @@ export const registrarDemanda = async (
     const accNormalizada = (typeof accuracy === 'number' && !isNaN(accuracy) && accuracy >= 0) ? accuracy : null;
     const origemNormalizada = enderecoNormalizado ? (origem_endereco ?? 'manual') : null;
 
+    // Determina se há intenção de associar anexo fotográfico à demanda
+    const temFoto = (typeof fotoUrl === 'string' && fotoUrl.trim() !== '') ||
+                    (typeof uploadToken === 'string' && uploadToken.trim() !== '');
+
+    let id: string;
+    let fotoUrlPersistida: string | null = null;
+
     const novaDemanda: Demanda = {
         protocolo,
         cpf: cpfLimpo,
@@ -46,7 +57,7 @@ export const registrarDemanda = async (
         descricao,
         endereco: enderecoNormalizado,
         origem_endereco: origemNormalizada,
-        fotoUrl: fotoUrl ?? null,
+        fotoUrl: null, // Definido após validação atômica da reserva
         latitude: latNormalizada,
         longitude: lonNormalizada,
         accuracy: accNormalizada,
@@ -57,10 +68,31 @@ export const registrarDemanda = async (
         data_atualizacao: dataAtual
     };
 
-    const id = await salvarDemanda(novaDemanda);
+    if (temFoto) {
+        const tokenEfetivo = (typeof uploadToken === 'string' && uploadToken.trim() !== '')
+            ? uploadToken.trim()
+            : extrairTokenDeEntrada(fotoUrl);
 
-    // Dispara a classificação inteligente assíncrona em segundo plano sem bloquear a resposta HTTP
-    classificadorWorker.enfileirarClassificacao(id, descricao, protocolo, setorSugerido);
+        if (!tokenEfetivo || !/^upl_tok_[a-fA-F0-9]{64}$/.test(tokenEfetivo)) {
+            throw new AppError(
+                'Para associar uma fotografia à demanda é obrigatório fornecer um token de reserva de upload válido.',
+                400,
+                'E_UPLOAD_TOKEN_OBRIGATORIO'
+            );
+        }
+
+        const resultadoReserva = await salvarDemandaComReserva(novaDemanda, tokenEfetivo);
+        id = resultadoReserva.id;
+        fotoUrlPersistida = resultadoReserva.storagePath;
+    } else {
+        id = await salvarDemanda(novaDemanda);
+    }
+
+    novaDemanda.fotoUrl = fotoUrlPersistida;
+
+    // A demanda é persistida com status_classificacao = PENDENTE no Firestore.
+    // O worker de classificação semântica (processo independente) drena e processa
+    // a demanda de forma desacoplada, preservando a API Express ultraleve na Vercel.
 
     return { protocolo, demanda: { id, ...novaDemanda } };
 };

@@ -10,6 +10,7 @@ import {
     buscarPorProtocoloECpf
 } from '../repositories/demandaRepository.js';
 import { registrarAuditoriaConsulta } from '../services/auditoriaService.js';
+import { resolverUrlFotoParaLeitura } from '../services/storageService.js';
 import { AppError } from '../utils/AppError.js';
 import logger from '../utils/logger.js';
 
@@ -179,6 +180,7 @@ export const obterDetalheDemanda = async (
 
         const statusCanonico = demanda.status as DemandaStatus;
         const statusLabel = STATUS_LABEL[statusCanonico] || demanda.status;
+        const fotoUrlResolvida = await resolverUrlFotoParaLeitura(demanda.fotoUrl);
 
         res.status(200).json({
             sucesso: true,
@@ -188,7 +190,7 @@ export const obterDetalheDemanda = async (
                 descricao: demanda.descricao,
                 endereco: demanda.endereco ?? null,
                 origem_endereco: demanda.origem_endereco ?? null,
-                fotoUrl: demanda.fotoUrl ?? null,
+                fotoUrl: fotoUrlResolvida,
                 latitude: demanda.latitude ?? null,
                 longitude: demanda.longitude ?? null,
                 accuracy: demanda.accuracy ?? null,

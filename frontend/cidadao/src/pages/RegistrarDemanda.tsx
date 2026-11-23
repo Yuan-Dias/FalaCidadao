@@ -33,6 +33,7 @@ export default function RegistrarDemanda() {
 
   // Estados de upload de anexo (foto opcional)
   const [fotoUrl, setFotoUrl] = useState<string | null>(null);
+  const [uploadToken, setUploadToken] = useState<string | null>(null);
   const [fotoPreview, setFotoPreview] = useState<string | null>(null);
   const [nomeArquivoFoto, setNomeArquivoFoto] = useState<string | null>(null);
   const [enviandoFoto, setEnviandoFoto] = useState(false);
@@ -172,12 +173,14 @@ export default function RegistrarDemanda() {
     setEnviandoFoto(true);
 
     try {
-      const url = await uploadService.uploadFoto(file);
-      setFotoUrl(url);
+      const resultadoUpload = await uploadService.uploadFoto(file);
+      setFotoUrl(resultadoUpload.url);
+      setUploadToken(resultadoUpload.uploadToken);
       toastService.success('Foto enviada com sucesso!');
     } catch {
       toastService.error('Falha ao enviar foto. Tente novamente ou envie sem anexo.');
       setFotoUrl(null);
+      setUploadToken(null);
       setFotoPreview(null);
       setNomeArquivoFoto(null);
       if (fileInputRef.current) fileInputRef.current.value = '';
@@ -191,6 +194,7 @@ export default function RegistrarDemanda() {
       URL.revokeObjectURL(fotoPreview);
     }
     setFotoUrl(null);
+    setUploadToken(null);
     setFotoPreview(null);
     setNomeArquivoFoto(null);
     if (fileInputRef.current) {
@@ -234,6 +238,7 @@ export default function RegistrarDemanda() {
         endereco: enderecoLimpo,
         origem_endereco: enderecoLimpo ? (origemEndereco ?? 'manual') : null,
         fotoUrl: fotoUrl ?? null,
+        uploadToken: uploadToken ?? null,
         latitude,
         longitude,
         accuracy,

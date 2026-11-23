@@ -14,6 +14,16 @@ interface Postagem {
   autor_nome: string;
 }
 
+// Campos usados de GET /api/admin/demandas?status=CONCLUIDA (a secretaria só recebe as do setor dela).
+interface DemandaConcluida {
+  id: string;
+  protocolo: string;
+  descricao: string;
+  setor: string | null;
+}
+
+const encurtar = (texto: string, max = 60) => (texto.length > max ? `${texto.slice(0, max).trimEnd()}…` : texto);
+
 const LIMITE_TITULO = 150;
 const LIMITE_CONTEUDO = 5000;
 const formatarData = (iso: string) => {
@@ -69,6 +79,23 @@ export const Postagens_gestor: React.FC = () => {
     carregar(null);
   }, []);
 
+  // Demandas concluídas para a lista "Demanda relacionada".
+  const [concluidas, setConcluidas] = useState<DemandaConcluida[] | null>(null);
+  const [erroConcluidas, setErroConcluidas] = useState('');
+  useEffect(() => {
+    // shortcut: só as 50 concluídas mais recentes; trocar por busca no servidor quando houver mais que isso.
+    apiFetch('/api/admin/demandas?status=CONCLUIDA&limite=50')
+      .then(async (r) => {
+        const c = await r.json().catch(() => null);
+        if (!r.ok || !Array.isArray(c?.dados)) throw new Error(c?.erro);
+        setConcluidas(c.dados);
+      })
+      .catch(() => {
+        setConcluidas([]);
+        setErroConcluidas('Não foi possível carregar as demandas concluídas. Você ainda pode publicar um aviso geral.');
+      });
+  }, []);
+
   const limpar = () => {
     setEditandoId(null);
     setTitulo('');
@@ -112,6 +139,10 @@ export const Postagens_gestor: React.FC = () => {
       setSalvando(false);
     }
   };
+
+  // Postagem antiga ligada a demanda que não está (ou não está mais) concluída: mantém a opção visível.
+  const vinculadaForaDaLista = !!protocolo && !concluidas?.some((d) => d.protocolo === protocolo);
+  const demandaEscolhida = concluidas?.find((d) => d.protocolo === protocolo) ?? null;
 
   const termo = busca.trim().toLowerCase();
   const filtradas = postagens.filter(
@@ -303,22 +334,43 @@ export const Postagens_gestor: React.FC = () => {
 
               <div>
                 <label htmlFor="post-protocolo" className="block text-xs font-extrabold text-slate-800 mb-1">
-                  Protocolo relacionado (opcional)
+                  Demanda relacionada (opcional)
                 </label>
-                <input
+                <select
                   id="post-protocolo"
-                  type="text"
-                  inputMode="numeric"
-                  maxLength={10}
-                  placeholder="2026000097"
                   aria-describedby="post-protocolo-dica"
                   value={protocolo}
                   onChange={(e) => setProtocolo(e.target.value)}
-                  className={campo}
-                />
+                  disabled={concluidas === null}
+                  className={`${campo} cursor-pointer disabled:opacity-60`}
+                >
+                  <option value="">Nenhuma: aviso geral para todos os cidadãos</option>
+                  {vinculadaForaDaLista && <option value={protocolo}>{protocolo} (já vinculada a esta postagem)</option>}
+                  {(concluidas ?? []).map((d) => (
+                    <option key={d.id} value={d.protocolo}>
+                      {d.protocolo} · {encurtar(d.descricao ?? '')}{d.setor ? ` (${d.setor})` : ''}
+                    </option>
+                  ))}
+                </select>
                 <span id="post-protocolo-dica" className="block text-[10px] text-slate-500 font-bold mt-0.5">
-                  10 dígitos. Deixe vazio para um aviso geral.
+                  {concluidas === null
+                    ? 'Carregando as demandas concluídas...'
+                    : erroConcluidas ||
+                      (concluidas.length
+                        ? 'Só aparecem demandas concluídas: vincule para o cidadão ver a solução do pedido dele.'
+                        : 'Ainda não há demandas concluídas. Publique como aviso geral.')}
                 </span>
+
+                {demandaEscolhida && (
+                  <div className="mt-2 bg-[#eaf6eb] border border-[#a2e0a7] rounded-lg p-3 text-xs space-y-1">
+                    <div className="flex flex-wrap gap-x-6 gap-y-1">
+                      <span><span className="text-slate-600 font-bold">Protocolo </span><strong className="text-[#2e9d36]">{demandaEscolhida.protocolo}</strong></span>
+                      <span><span className="text-slate-600 font-bold">Setor </span><strong className="text-slate-900">{demandaEscolhida.setor ?? 'Sem setor'}</strong></span>
+                      <span className="text-emerald-700 font-black">✓ Concluída</span>
+                    </div>
+                    <p className="text-slate-700 font-medium line-clamp-3">{demandaEscolhida.descricao}</p>
+                  </div>
+                )}
               </div>
 
               <div>

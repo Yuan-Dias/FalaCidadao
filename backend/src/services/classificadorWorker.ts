@@ -28,7 +28,15 @@ export class ClassificadorWorker {
     private filaTarefas: TarefaClassificacao[] = [];
     private concorrenciaAtiva = 0;
     private emDrenagem = false;
+    private emEncerramento = false;
     private timerDrenagem: NodeJS.Timeout | null = null;
+
+    /**
+     * Retorna se o worker está em processo de encerramento gracioso.
+     */
+    public get emShutdown(): boolean {
+        return this.emEncerramento;
+    }
 
     /**
      * Retorna a quantidade de tarefas aguardando slot na fila em memória.
@@ -58,6 +66,14 @@ export class ClassificadorWorker {
         tentativaAtual: number = 0
     ): void {
         if (!demandaId) return;
+
+        // Se o worker estiver em processo de encerramento, rejeita novas tarefas em memória
+        if (this.emEncerramento) {
+            logger.info(
+                `[SHUTDOWN] Demanda ${demandaId} não enfileirada (worker em encerramento). Permanece segura no Firestore como PENDENTE.`
+            );
+            return;
+        }
 
         // Idempotência local: se já estiver em processamento ou na fila, ignora duplicação imediata
         if (this.demandasEmProcessamento.has(demandaId)) {
@@ -92,6 +108,10 @@ export class ClassificadorWorker {
      * Despachador de tarefas da fila respeitando o semáforo de concorrência.
      */
     private despacharProximaTarefa(): void {
+        if (this.emEncerramento) {
+            return;
+        }
+
         if (this.concorrenciaAtiva >= CLASSIFICADOR_CONFIG.CONCORRENCIA_MAXIMA_INFERENCIA) {
             return;
         }
@@ -126,6 +146,15 @@ export class ClassificadorWorker {
         tentativaAtual: number = 0
     ): Promise<SugestaoClassificacao | null> {
         if (!demandaId) return null;
+
+        // Guarda de segurança: Se o worker estiver em processo de encerramento, aborta imediatamente
+        // antes de abrir qualquer transação no Firestore, preservando a demanda como PENDENTE.
+        if (this.emEncerramento) {
+            logger.info(
+                `[SHUTDOWN] Demanda ${demandaId} não reivindicada: worker em processo de encerramento. Permanece segura como PENDENTE no Firestore.`
+            );
+            return null;
+        }
 
         // Idempotência em processo único
         if (this.demandasEmProcessamento.has(demandaId)) {
@@ -273,10 +302,12 @@ export class ClassificadorWorker {
         } finally {
             this.concorrenciaAtiva--;
             this.demandasEmProcessamento.delete(demandaId);
-            // Despacha a próxima tarefa da fila se houver
-            setImmediate(() => {
-                this.despacharProximaTarefa();
-            });
+            // Despacha a próxima tarefa da fila se houver e NÃO estiver em modo de encerramento
+            if (!this.emEncerramento) {
+                setImmediate(() => {
+                    this.despacharProximaTarefa();
+                });
+            }
         }
     }
 
@@ -285,7 +316,7 @@ export class ClassificadorWorker {
      * Permite processar 50, 100 ou mais demandas pendentes gradualmente sem esgotar memória.
      */
     public async drenarDemandasPendentes(maxParaDrenar: number = 100): Promise<number> {
-        if (this.emDrenagem) return 0;
+        if (this.emDrenagem || this.emEncerramento) return 0;
         this.emDrenagem = true;
 
         try {
@@ -295,6 +326,12 @@ export class ClassificadorWorker {
             const tamanhoPagina = 20;
 
             while (processadas < maxParaDrenar) {
+                // Se entrou em modo de encerramento durante a drenagem, interrompe imediatamente
+                if (this.emEncerramento) {
+                    logger.info('[SHUTDOWN] Drenagem interrompida: worker em processo de encerramento.');
+                    break;
+                }
+
                 // Se a fila em memória estiver cheia, pausa a drenagem para permitir consumo
                 if (this.filaTarefas.length >= CLASSIFICADOR_CONFIG.MAX_FILA_MEMORIA) {
                     logger.info(`[DRENAGEM PAUSADA] Fila em memória cheia (${this.filaTarefas.length}). Aguardando processamento.`);
@@ -312,6 +349,7 @@ export class ClassificadorWorker {
                 }
 
                 for (const d of pagina.demandas) {
+                    if (this.emEncerramento) break;
                     if (d.id && d.descricao) {
                         const tentativasPrevias = typeof d.tentativas_classificacao === 'number' ? d.tentativas_classificacao : 0;
                         this.enfileirarClassificacao(d.id, d.descricao, d.protocolo, d.setor, tentativasPrevias);
@@ -354,8 +392,9 @@ export class ClassificadorWorker {
             });
         }, intervaloMs);
 
-        // unref para não impedir o encerramento do processo Node em testes
-        if (this.timerDrenagem.unref) {
+        // Em produção/daemon, o temporizador DEVE manter o loop de eventos aberto.
+        // unref() é aplicado exclusivamente em ambiente de testes automatizados para permitir a finalização dos runners.
+        if (process.env.NODE_ENV === 'test' && this.timerDrenagem.unref) {
             this.timerDrenagem.unref();
         }
     }
@@ -368,6 +407,60 @@ export class ClassificadorWorker {
             clearInterval(this.timerDrenagem);
             this.timerDrenagem = null;
         }
+    }
+
+    /**
+     * Descarta com segurança as tarefas que aguardavam slot na memória sem terem sido reivindicadas.
+     * No Firestore, tais demandas permanecem intocadas com status PENDENTE e serão recuperadas
+     * normalmente em execuções subsequentes.
+     */
+    public cancelarFilaEspera(): number {
+        const descartadas = this.filaTarefas.length;
+        this.filaTarefas = [];
+        if (descartadas > 0) {
+            logger.info(
+                `[SHUTDOWN] Fila de espera em memória cancelada: ${descartadas} demanda(s) preservada(s) como PENDENTE no Firestore.`
+            );
+        }
+        return descartadas;
+    }
+
+    /**
+     * Inicia o modo de encerramento gracioso do worker:
+     * 1. Interrompe a drenagem periódica de novas pendências do Firestore.
+     * 2. Sinaliza a flag de shutdown para impedir novos enfileiramentos ou despachos.
+     * 3. Descarta a fila de espera em memória (as demandas continuam seguras no Firestore).
+     */
+    public iniciarEncerramento(): void {
+        this.emEncerramento = true;
+        this.pararDrenagemPeriodica();
+        this.cancelarFilaEspera();
+        logger.info('[SHUTDOWN] Worker colocado em modo de encerramento gracioso. Novos despachos bloqueados.');
+    }
+
+    /**
+     * Reativa o worker (útil em suites de testes que reutilizam a mesma instância singleton).
+     */
+    public reativar(): void {
+        this.emEncerramento = false;
+    }
+
+    /**
+     * Aguarda a conclusão das inferências e gravações no Firestore atualmente em voo.
+     * Retorna true se todas concluíram dentro do prazo; false se atingiu o timeout.
+     */
+    public async aguardarConclusao(timeoutMs: number = 15000): Promise<boolean> {
+        const inicio = Date.now();
+        while (this.concorrenciaAtiva > 0 || this.demandasEmProcessamento.size > 0) {
+            if (Date.now() - inicio >= timeoutMs) {
+                logger.warn(
+                    `[SHUTDOWN] Timeout de ${timeoutMs}ms atingido aguardando conclusão de ${this.concorrenciaAtiva} tarefa(s) ativa(s).`
+                );
+                return false;
+            }
+            await new Promise((resolve) => setTimeout(resolve, 100));
+        }
+        return true;
     }
 }
 

@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Layout } from '../Layout';
 import { descreverPerfil, usePerfil } from '../RotaProtegida';
+import { obterUrlApi } from '../services/apiConfig.ts';
 
 export interface Postagem {
   id: string;
@@ -122,7 +123,7 @@ export const Postagens_gestor: React.FC = () => {
   useEffect(() => {
     const fetchPostagens = async () => {
       try {
-        const response = await fetch('/api/postagens');
+        const response = await fetch(obterUrlApi('/api/postagens'));
         if (response.ok) {
           const data = await response.json();
           if (Array.isArray(data) && data.length > 0) {

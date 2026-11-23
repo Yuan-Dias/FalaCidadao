@@ -1,3 +1,5 @@
+import { obterUrlApi } from './apiConfig.ts';
+
 export interface Sessao {
   token: string;
   refreshToken: string;
@@ -93,7 +95,7 @@ const renovar = (atual: Sessao, request: typeof fetch): Promise<Sessao> => {
     const versaoInicial = versaoSessao;
     let response: Response;
     try {
-      response = await request('/api/auth/renovar', {
+      response = await request(obterUrlApi('/api/auth/renovar'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ refreshToken: atual.refreshToken }),
@@ -138,7 +140,7 @@ export const apiFetch = async (
     const headers = new Headers(init.headers);
     headers.set('Authorization', `Bearer ${token}`);
     try {
-      return await request(url, { ...init, headers });
+      return await request(obterUrlApi(url), { ...init, headers });
     } catch {
       throw new Error(ERRO_CONEXAO);
     }

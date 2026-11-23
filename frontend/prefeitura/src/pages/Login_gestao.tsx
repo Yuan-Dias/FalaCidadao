@@ -74,7 +74,8 @@ export default function LoginGestao() {
   };
 
   const handleVoltarCidadao = () => {
-    window.location.href = 'http://localhost:5173';
+    const urlCidadao = (import.meta.env?.VITE_CIDADAO_URL as string | undefined)?.trim() || 'http://localhost:5173';
+    window.location.href = urlCidadao;
   };
 
   return (

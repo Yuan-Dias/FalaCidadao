@@ -1,4 +1,5 @@
 import { criarSessao, type Sessao } from './sessao.ts';
+import { obterUrlApi } from './apiConfig.ts';
 
 type JsonObject = Record<string, unknown>;
 
@@ -17,7 +18,7 @@ const ERRO_CONEXAO = 'Não foi possível conectar ao servidor. Verifique sua con
 
 const enviar = async (request: typeof fetch, url: string, options: RequestInit): Promise<Response> => {
   try {
-    return await request(url, options);
+    return await request(obterUrlApi(url), options);
   } catch {
     throw new Error(ERRO_CONEXAO);
   }

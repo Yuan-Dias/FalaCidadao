@@ -3,6 +3,9 @@ import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import {
   filtrarDemandasComCoordenadas,
+  agruparPorPonto,
+  statusMaisUrgente,
+  escaparHtml,
   CONFIG_MAPA,
 } from '../../utils/geometriaDemandas.js';
 import { DemandaStatus, STATUS_LABEL } from '../../../../../shared/contracts/demandaStatus.js';
@@ -34,7 +37,7 @@ export interface MapaDemandasGestorProps {
 /**
  * Cria o ícone estilizado do marcador com cores correspondentes aos status da Prefeitura.
  */
-function criarIconeMarcador(status: string, isSelected: boolean): L.DivIcon {
+function criarIconeMarcador(status: string, isSelected: boolean, quantidade = 1): L.DivIcon {
   let corFundo = '#64748b'; // slate-500
 
   switch (status) {
@@ -50,7 +53,12 @@ function criarIconeMarcador(status: string, isSelected: boolean): L.DivIcon {
       break;
   }
 
-  const tamanho = isSelected ? 34 : 26;
+  const tamanho = (isSelected ? 34 : 26) + (quantidade > 1 ? 6 : 0);
+  // Grupo: mostra quantas demandas estão no mesmo ponto (girado de volta, porque o pino é girado -45°).
+  const miolo =
+    quantidade > 1
+      ? `<span style="transform: rotate(45deg); color: #ffffff; font-weight: 900; font-size: 12px; line-height: 1;">${quantidade > 99 ? '99+' : quantidade}</span>`
+      : `<div style="width: ${isSelected ? 12 : 8}px; height: ${isSelected ? 12 : 8}px; background-color: #ffffff; border-radius: 50%;"></div>`;
   const destaque = isSelected
     ? 'box-shadow: 0 0 0 3px #ffffff, 0 0 0 6px #22c55e, 0 10px 15px -3px rgba(0, 0, 0, 0.4); transform: rotate(-45deg) scale(1.1); z-index: 999;'
     : 'box-shadow: 0 3px 6px -1px rgba(0, 0, 0, 0.25); transform: rotate(-45deg);';
@@ -69,12 +77,7 @@ function criarIconeMarcador(status: string, isSelected: boolean): L.DivIcon {
       transition: all 0.2s ease-in-out;
       ${destaque}
     ">
-      <div style="
-        width: ${isSelected ? 12 : 8}px;
-        height: ${isSelected ? 12 : 8}px;
-        background-color: #ffffff;
-        border-radius: 50%;
-      "></div>
+      ${miolo}
     </div>
   `;
 
@@ -90,35 +93,60 @@ function criarIconeMarcador(status: string, isSelected: boolean): L.DivIcon {
 /**
  * Cria o HTML do popup do marcador com dados resumidos e sem expor dados sensíveis.
  */
+const rotuloStatus = (status: string) => (STATUS_LABEL as Record<string, string>)[status] || status;
+const encurtarTexto = (texto: string, max: number) => (texto.length > max ? `${texto.slice(0, max - 3)}...` : texto);
+
+// Todo texto vindo do banco passa por escaparHtml: endereço e descrição são digitados pelo cidadão.
 function criarHtmlPopup(demanda: DemandaMapa): string {
-  const rotulo = (STATUS_LABEL as Record<string, string>)[demanda.status] || demanda.status;
   const setorTexto = demanda.setor || 'Setor não informado';
   const enderecoTexto = demanda.endereco || 'Endereço textual não informado';
-  const descricaoSanitizada = demanda.descricao.replace(/</g, '&lt;').replace(/>/g, '&gt;');
-  const descCurta =
-    descricaoSanitizada.length > 90 ? `${descricaoSanitizada.slice(0, 87)}...` : descricaoSanitizada;
 
   return `
     <div style="font-family: inherit; font-size: 11px; color: #1e293b; min-width: 190px; max-width: 240px; padding: 2px;">
       <div style="display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid #e2e8f0; padding-bottom: 4px; margin-bottom: 6px;">
-        <span style="font-weight: 800; color: #059669; font-size: 11px;">${demanda.protocolo}</span>
-        <span style="font-weight: 700; font-size: 9px; padding: 1px 6px; border-radius: 4px; background-color: #f1f5f9; color: #334155;">${rotulo}</span>
+        <span style="font-weight: 800; color: #059669; font-size: 11px;">${escaparHtml(demanda.protocolo)}</span>
+        <span style="font-weight: 700; font-size: 9px; padding: 1px 6px; border-radius: 4px; background-color: #f1f5f9; color: #334155;">${escaparHtml(rotuloStatus(demanda.status))}</span>
       </div>
-      <p style="font-weight: 600; color: #0f172a; margin: 0 0 6px 0; line-height: 1.3;">${descCurta}</p>
+      <p style="font-weight: 600; color: #0f172a; margin: 0 0 6px 0; line-height: 1.3;">${escaparHtml(encurtarTexto(demanda.descricao ?? '', 90))}</p>
       <div style="color: #475569; margin-bottom: 3px;">
-        <strong>Setor:</strong> ${setorTexto}
+        <strong>Setor:</strong> ${escaparHtml(setorTexto)}
       </div>
       <div style="color: #64748b; margin-bottom: 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
-        <strong>Local:</strong> ${enderecoTexto}
+        <strong>Local:</strong> ${escaparHtml(enderecoTexto)}
       </div>
-      <button 
-        id="btn-popup-${demanda.id}" 
+      <button
+        id="btn-popup-${escaparHtml(demanda.id)}"
         style="width: 100%; background-color: #059669; color: #ffffff; border: none; font-weight: 700; font-size: 10px; padding: 6px 8px; border-radius: 6px; cursor: pointer; transition: background-color 0.15s ease;"
         onmouseover="this.style.backgroundColor='#047857'"
         onmouseout="this.style.backgroundColor='#059669'"
       >
         Ver detalhes completos &rarr;
       </button>
+    </div>
+  `;
+}
+
+/** Várias demandas no mesmo ponto: lista com um botão "Abrir" para cada uma. */
+function criarHtmlPopupGrupo(grupo: DemandaMapa[]): string {
+  if (grupo.length === 1) return criarHtmlPopup(grupo[0]);
+  const linhas = grupo
+    .map(
+      (d) => `
+      <li style="display: flex; align-items: center; gap: 6px; padding: 5px 0; border-top: 1px solid #f1f5f9;">
+        <div style="flex: 1; min-width: 0;">
+          <div style="font-weight: 800; color: #059669;">${escaparHtml(d.protocolo)}
+            <span style="font-weight: 700; font-size: 9px; color: #334155; background: #f1f5f9; padding: 0 5px; border-radius: 4px;">${escaparHtml(rotuloStatus(d.status))}</span>
+          </div>
+          <div style="color: #475569; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${escaparHtml(encurtarTexto(d.descricao ?? '', 45))}</div>
+        </div>
+        <button id="btn-popup-${escaparHtml(d.id)}" aria-label="Abrir demanda ${escaparHtml(d.protocolo)}" style="background-color: #059669; color: #ffffff; border: none; font-weight: 700; font-size: 10px; padding: 4px 8px; border-radius: 6px; cursor: pointer;">Abrir</button>
+      </li>`
+    )
+    .join('');
+  return `
+    <div style="font-family: inherit; font-size: 11px; color: #1e293b; min-width: 210px; max-width: 260px;">
+      <div style="font-weight: 800; color: #0f172a; margin-bottom: 4px;">${grupo.length} demandas neste mesmo ponto</div>
+      <ul style="list-style: none; margin: 0; padding: 0; max-height: 220px; overflow-y: auto;">${linhas}</ul>
     </div>
   `;
 }
@@ -133,13 +161,21 @@ export const MapaDemandasGestor: React.FC<MapaDemandasGestorProps> = ({
   const mapContainerRef = useRef<HTMLDivElement | null>(null);
   const mapInstanceRef = useRef<L.Map | null>(null);
   const markersLayerRef = useRef<L.LayerGroup | null>(null);
-  const markerByDemandIdRef = useRef<Map<string, L.Marker>>(new Map());
+  const gruposNoMapaRef = useRef<{ marker: L.Marker; grupo: DemandaMapa[] }[]>([]);
 
   // Filtra estritamente demandas com coordenadas válidas e finitas
   const demandasComCoordenadas = useMemo(
     () => filtrarDemandasComCoordenadas(demandas),
     [demandas]
   );
+
+  // O que importa para os pinos: quais demandas, onde estão e o status (que define a cor).
+  const assinaturaPinos = demandasComCoordenadas
+    .map((d) => `${d.id}@${d.latitude},${d.longitude}:${d.status}`)
+    .join('|');
+  // O que importa para o enquadramento: só quais demandas estão no mapa.
+  const assinaturaConjunto = demandasComCoordenadas.map((d) => d.id).sort().join('|');
+  const ultimoConjuntoRef = useRef('');
 
   // Inicializa o mapa Leaflet na montagem do componente
   useEffect(() => {
@@ -175,7 +211,7 @@ export const MapaDemandasGestor: React.FC<MapaDemandasGestorProps> = ({
       map.remove();
       mapInstanceRef.current = null;
       markersLayerRef.current = null;
-      markerByDemandIdRef.current.clear();
+      gruposNoMapaRef.current = [];
     };
   }, []);
 
@@ -193,71 +229,82 @@ export const MapaDemandasGestor: React.FC<MapaDemandasGestorProps> = ({
     if (!map || !layer) return;
 
     layer.clearLayers();
-    markerByDemandIdRef.current.clear();
+    gruposNoMapaRef.current = [];
 
-    if (demandasComCoordenadas.length === 0) return;
+    if (demandasComCoordenadas.length === 0) {
+      ultimoConjuntoRef.current = '';
+      return;
+    }
 
     const bounds = L.latLngBounds([]);
 
-    demandasComCoordenadas.forEach((demanda) => {
-      const latLng = L.latLng(demanda.latitude, demanda.longitude);
+    // Um pino por ponto: demandas no mesmo lugar viram um pino com o número delas.
+    agruparPorPonto(demandasComCoordenadas).forEach((grupo) => {
+      const primeira = grupo[0];
+      const latLng = L.latLng(primeira.latitude, primeira.longitude);
       bounds.extend(latLng);
 
-      const isSelected = selecionada?.id === demanda.id;
-      const icone = criarIconeMarcador(demanda.status, isSelected);
+      const isSelected = grupo.some((d) => d.id === selecionada?.id);
+      const status = statusMaisUrgente(grupo.map((d) => String(d.status)));
+      const icone = criarIconeMarcador(status, isSelected, grupo.length);
 
       const marker = L.marker(latLng, {
         icon: icone,
-        title: `${demanda.protocolo} - ${demanda.descricao}`,
+        title: grupo.length > 1 ? `${grupo.length} demandas neste ponto` : `${primeira.protocolo} - ${primeira.descricao}`,
         zIndexOffset: isSelected ? 1000 : 100,
       });
 
-      marker.bindPopup(criarHtmlPopup(demanda), {
+      marker.bindPopup(criarHtmlPopupGrupo(grupo), {
         closeButton: true,
         autoClose: true,
         className: 'fc-leaflet-custom-popup',
       });
 
-      // Clique no marcador seleciona a demanda imediatamente
-      marker.on('click', () => {
-        onSelecionarDemanda(demanda);
-      });
+      // Pino de uma demanda só: o clique já seleciona (no grupo, a escolha é feita na lista do popup)
+      if (grupo.length === 1) {
+        marker.on('click', () => {
+          onSelecionarDemanda(primeira);
+        });
+      }
 
-      // Vincula o botão dentro do popup para selecionar a demanda
+      // Vincula os botões do popup para selecionar cada demanda
       marker.on('popupopen', () => {
-        const btn = document.getElementById(`btn-popup-${demanda.id}`);
-        if (btn) {
-          btn.onclick = (e) => {
-            e.preventDefault();
-            onSelecionarDemanda(demanda);
-          };
+        for (const demanda of grupo) {
+          const btn = document.getElementById(`btn-popup-${demanda.id}`);
+          if (btn) {
+            btn.onclick = (e) => {
+              e.preventDefault();
+              onSelecionarDemanda(demanda);
+            };
+          }
         }
       });
 
       marker.addTo(layer);
-      markerByDemandIdRef.current.set(demanda.id, marker);
+      gruposNoMapaRef.current.push({ marker, grupo });
     });
 
-    // Enquadra os pontos no mapa com espaçamento
-    if (demandasComCoordenadas.length === 1) {
-      map.setView(bounds.getCenter(), 15, { animate: true });
-    } else if (demandasComCoordenadas.length > 1) {
-      map.fitBounds(bounds, { padding: [40, 40], maxZoom: 16, animate: true });
+    // Reenquadra só quando o conjunto de demandas muda; abrir ou atualizar uma demanda mantém o zoom do usuário.
+    if (assinaturaConjunto !== ultimoConjuntoRef.current) {
+      ultimoConjuntoRef.current = assinaturaConjunto;
+      if (demandasComCoordenadas.length === 1) {
+        map.setView(bounds.getCenter(), 15, { animate: true });
+      } else {
+        map.fitBounds(bounds, { padding: [40, 40], maxZoom: 16, animate: true });
+      }
     }
+    // Só a assinatura: a lista chega como array novo a cada redesenho da tela, mesmo sem mudar nada.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [demandasComCoordenadas]);
+  }, [assinaturaPinos]);
 
   // Atualiza visualmente o marcador selecionado sem recriar o mapa inteiro
   useEffect(() => {
     const map = mapInstanceRef.current;
     if (!map) return;
 
-    markerByDemandIdRef.current.forEach((marker, id) => {
-      const demanda = demandasComCoordenadas.find((d) => d.id === id);
-      if (!demanda) return;
-
-      const isSelected = selecionada?.id === id;
-      marker.setIcon(criarIconeMarcador(demanda.status, isSelected));
+    gruposNoMapaRef.current.forEach(({ marker, grupo }) => {
+      const isSelected = grupo.some((d) => d.id === selecionada?.id);
+      marker.setIcon(criarIconeMarcador(statusMaisUrgente(grupo.map((d) => String(d.status))), isSelected, grupo.length));
       marker.setZIndexOffset(isSelected ? 1000 : 100);
 
       if (isSelected) {

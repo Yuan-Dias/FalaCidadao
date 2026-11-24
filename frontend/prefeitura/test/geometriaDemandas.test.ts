@@ -5,6 +5,9 @@ import {
   filtrarDemandasComCoordenadas,
   calcularMetricasLocalizacao,
   CONFIG_MAPA,
+  agruparPorPonto,
+  statusMaisUrgente,
+  escaparHtml,
 } from '../src/utils/geometriaDemandas.ts';
 
 describe('Geometria e Validação de Coordenadas de Demandas', () => {
@@ -124,5 +127,31 @@ describe('Geometria e Validação de Coordenadas de Demandas', () => {
       assert.ok(CONFIG_MAPA.tileUrl.includes('{x}'));
       assert.ok(CONFIG_MAPA.tileUrl.includes('{y}'));
     });
+  });
+});
+
+describe('agruparPorPonto / statusMaisUrgente / escaparHtml', () => {
+  it('pontos idênticos (até ~10 cm) viram 1 grupo; pontos diferentes ficam separados', () => {
+    const d = (id: string, latitude: number, longitude: number) => ({ id, latitude, longitude });
+    const grupos = agruparPorPonto([
+      d('a', -23.5505, -46.6333),
+      d('b', -23.5505, -46.6333),
+      d('c', -23.55050004, -46.63330004),
+      d('d', -16.3721, -39.5756),
+      d('e', -23.5506, -46.6333),
+    ]);
+    assert.deepStrictEqual(grupos.map((g) => g.map((x) => x.id)), [['a', 'b', 'c'], ['d'], ['e']]);
+  });
+
+  it('a cor do grupo segue a demanda mais urgente', () => {
+    assert.strictEqual(statusMaisUrgente(['CONCLUIDA', 'PENDENTE', 'EM_ANDAMENTO']), 'PENDENTE');
+    assert.strictEqual(statusMaisUrgente(['CONCLUIDA', 'EM_ANALISE']), 'EM_ANALISE');
+    assert.strictEqual(statusMaisUrgente(['Pendente', 'CONCLUIDA']), 'CONCLUIDA');
+  });
+
+  it('texto do cidadão nunca vira código no popup', () => {
+    assert.strictEqual(escaparHtml('<img src=x onerror="alert(1)">'), '&lt;img src=x onerror=&quot;alert(1)&quot;&gt;');
+    assert.strictEqual(escaparHtml("Rua D'Ávila & Cia"), 'Rua D&#39;Ávila &amp; Cia');
+    assert.strictEqual(escaparHtml(null), '');
   });
 });

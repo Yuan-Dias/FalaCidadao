@@ -84,3 +84,30 @@ export const CONFIG_MAPA = {
   centroPadrao: [-16.3721, -39.5756] as [number, number],
   zoomPadrao: 13,
 } as const;
+
+/**
+ * Agrupa demandas que estão no mesmo ponto (6 casas decimais ≈ 10 cm).
+ * Sem isso, pinos idênticos ficam empilhados e o mapa parece mostrar uma só demanda.
+ */
+export function agruparPorPonto<T extends { latitude: number; longitude: number }>(demandas: T[]): T[][] {
+  const grupos = new Map<string, T[]>();
+  for (const d of demandas) {
+    const chave = `${d.latitude.toFixed(6)},${d.longitude.toFixed(6)}`;
+    const grupo = grupos.get(chave);
+    if (grupo) grupo.push(d);
+    else grupos.set(chave, [d]);
+  }
+  return [...grupos.values()];
+}
+
+// Ordem de urgência para a cor do pino de um grupo: a demanda mais urgente define a cor.
+const URGENCIA: Record<string, number> = { PENDENTE: 0, EM_ANALISE: 1, EM_ANDAMENTO: 1, CONCLUIDA: 2, CANCELADA: 3 };
+
+export function statusMaisUrgente(status: string[]): string {
+  return [...status].sort((a, b) => (URGENCIA[a] ?? 4) - (URGENCIA[b] ?? 4))[0] ?? '';
+}
+
+/** Escapa texto para entrar em HTML montado à mão (popups do Leaflet): nunca vira código. */
+export function escaparHtml(texto: unknown): string {
+  return String(texto ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
+}

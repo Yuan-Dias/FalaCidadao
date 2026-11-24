@@ -1,9 +1,11 @@
 import { db } from '../config/firebase.js';
 import type { Postagem } from '../models/postagemModel.js';
 import { AppError } from '../utils/AppError.js';
+import { resolverUrlFotoParaLeitura, resolverUrlsFotoParaLeitura } from '../services/storageService.js';
 
 // Só o que pode ser público: postagens antigas ainda têm o e-mail em "autor".
-export const paraPostagemPublica = (doc: FirebaseFirestore.DocumentSnapshot) => {
+// A foto sai como link assinado temporário (o caminho no bucket não sai).
+const montarPublica = (doc: FirebaseFirestore.DocumentSnapshot, fotoUrl: string | null) => {
     const d = doc.data() ?? {};
     return {
         id: doc.id,
@@ -12,8 +14,12 @@ export const paraPostagemPublica = (doc: FirebaseFirestore.DocumentSnapshot) => 
         protocolo: d.protocolo ?? null,
         data_publicacao: d.data_publicacao,
         autor_nome: d.autor_nome ?? 'Prefeitura',
+        fotoUrl,
     };
 };
+
+export const paraPostagemPublica = async (doc: FirebaseFirestore.DocumentSnapshot) =>
+    montarPublica(doc, await resolverUrlFotoParaLeitura(doc.data()?.foto ?? null));
 
 export const salvarPostagem = async (postagem: Postagem) => {
     await db.collection('postagens').add(postagem);
@@ -22,7 +28,7 @@ export const salvarPostagem = async (postagem: Postagem) => {
 export const listarPostagens = async (
     limite: number = 20,
     ultimoId?: string
-): Promise<{ postagens: ReturnType<typeof paraPostagemPublica>[]; proximoUltimoId: string | null }> => {
+): Promise<{ postagens: ReturnType<typeof montarPublica>[]; proximoUltimoId: string | null }> => {
     let query = db.collection('postagens')
         .orderBy('data_publicacao', 'desc')
         .limit(limite + 1);
@@ -39,5 +45,7 @@ export const listarPostagens = async (
     const temMais = snapshot.docs.length > limite;
     const proximoUltimoId = temMais ? docs[docs.length - 1].id : null;
 
-    return { postagens: docs.map(paraPostagemPublica), proximoUltimoId };
+    // Uma chamada ao Supabase para assinar todas as fotos da página.
+    const fotos = await resolverUrlsFotoParaLeitura(docs.map((d) => d.data()?.foto ?? null));
+    return { postagens: docs.map((d, i) => montarPublica(d, fotos[i] ?? null)), proximoUltimoId };
 };

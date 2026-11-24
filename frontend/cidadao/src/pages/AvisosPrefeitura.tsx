@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { postagemService, type Postagem } from '../services/postagemService.js';
-import { formataData } from '../utils/format.js';
+import { formataData, formataProtocolo } from '../utils/format.js';
 import { AvisoCardSkeleton } from '../components/Skeleton.js';
 
 const GRADIENTES = [
@@ -125,6 +125,14 @@ export default function AvisosPrefeitura() {
                     )}
                   </div>
 
+                  {post.fotoUrl ? (
+                    <img
+                      src={post.fotoUrl}
+                      alt={`Foto do aviso: ${post.titulo}`}
+                      loading="lazy"
+                      className="w-full h-48 object-cover bg-slate-100"
+                    />
+                  ) : (
                   <div className={`w-full h-48 bg-gradient-to-br ${corFundo} p-4 flex flex-col justify-between relative overflow-hidden`}>
                     <div className="absolute inset-0 opacity-10 pointer-events-none">
                       <svg className="w-full h-full" viewBox="0 0 100 100" preserveAspectRatio="none">
@@ -150,8 +158,14 @@ export default function AvisosPrefeitura() {
                       </span>
                     </div>
                   </div>
+                  )}
 
                   <div className="p-4 flex flex-col gap-2 bg-white">
+                    {post.protocolo && (
+                      <span className="text-[11px] font-bold text-[#288C4E]">
+                        Referente à demanda {formataProtocolo(post.protocolo)}
+                      </span>
+                    )}
                     <p className="text-[13px] text-slate-600 font-medium leading-relaxed line-clamp-3">
                       {post.conteudo}
                     </p>
@@ -216,6 +230,14 @@ export default function AvisosPrefeitura() {
                 <span className="text-[12px] text-gray-400">
                   Publicado em {formataData(selectedPostagem.data_publicacao)}
                 </span>
+              )}
+
+              {selectedPostagem.fotoUrl && (
+                <img
+                  src={selectedPostagem.fotoUrl}
+                  alt={`Foto do aviso: ${selectedPostagem.titulo}`}
+                  className="w-full max-h-72 object-cover rounded-xl border border-slate-100 bg-slate-100"
+                />
               )}
 
               <p className="text-[14px] text-slate-700 leading-relaxed whitespace-pre-line bg-slate-50 p-4 rounded-xl border border-slate-100">

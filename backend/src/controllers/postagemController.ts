@@ -5,6 +5,11 @@ import { AppError } from '../utils/AppError.js';
 import { obterPostagens } from '../services/postagemService.js';
 import { paraPostagemPublica } from '../repositories/postagemRepository.js';
 import { existeDemandaComProtocolo } from '../repositories/adminDemandaRepository.js';
+import { salvarFoto } from '../services/storageService.js';
+import { lerArquivoFoto } from './uploadController.js';
+
+// Só fotos da pasta de postagens (ou o modo local de desenvolvimento): impede apontar para a foto de uma demanda.
+const FOTO_POSTAGEM = /^(postagens\/\d{4}\/\d{2}\/|local:\/\/uploads\/)foto-[\w-]+\.(jpg|png|webp)$/;
 
 const LIMITE_TITULO = 150;
 const LIMITE_CONTEUDO = 5000;
@@ -16,7 +21,7 @@ const lerCursor = (v: unknown) => (typeof v === 'string' && /^[A-Za-z0-9_-]{1,12
 /** Valida e apara os campos. parcial = PUT (só confere o que veio). */
 export const lerCamposPostagem = (body: unknown, parcial: boolean) => {
     const b = (body ?? {}) as Record<string, unknown>;
-    const campos: { titulo?: string; conteudo?: string; protocolo?: string | null } = {};
+    const campos: { titulo?: string; conteudo?: string; protocolo?: string | null; foto?: string | null } = {};
 
     for (const [nome, max, rotulo] of [['titulo', LIMITE_TITULO, 'Título'], ['conteudo', LIMITE_CONTEUDO, 'Conteúdo']] as const) {
         const v = b[nome];
@@ -32,6 +37,15 @@ export const lerCamposPostagem = (body: unknown, parcial: boolean) => {
             throw new AppError('Protocolo inválido. Use os 10 dígitos, ex.: 2026000097.', 400);
         }
         campos.protocolo = b.protocolo.trim();
+    }
+
+    // null/'' remove a foto; ausente (undefined) mantém a atual.
+    if (b.foto === null || b.foto === '') campos.foto = null;
+    else if (b.foto !== undefined) {
+        if (typeof b.foto !== 'string' || !FOTO_POSTAGEM.test(b.foto)) {
+            throw new AppError('Foto inválida.', 400);
+        }
+        campos.foto = b.foto;
     }
     return campos;
 };
@@ -66,7 +80,7 @@ export const obterPostagemPorId = async (req: Request, res: Response, next: Next
             throw new AppError('Postagem não encontrada.', 404);
         }
 
-        res.json({ sucesso: true, dados: paraPostagemPublica(docSnap) });
+        res.json({ sucesso: true, dados: await paraPostagemPublica(docSnap) });
     } catch (error) {
         next(error);
     }
@@ -81,6 +95,7 @@ export const criarPostagem = async (req: Request, res: Response, next: NextFunct
             titulo: campos.titulo,
             conteudo: campos.conteudo,
             protocolo: campos.protocolo ?? null,
+            foto: campos.foto ?? null,
             data_publicacao: new Date().toISOString(),
             autor_nome: user.nome ?? 'Prefeitura',
         });
@@ -115,6 +130,18 @@ export const atualizarPostagem = async (req: Request, res: Response, next: NextF
         await docRef.update({ ...campos, data_atualizacao: new Date().toISOString() });
         logger.info(`Postagem ${id} editada por ${(req as any).user.email}`);
         res.json({ sucesso: true, mensagem: 'Postagem atualizada.' });
+    } catch (error) {
+        next(error);
+    }
+};
+
+// shortcut: foto enviada e postagem não salva fica no bucket sem uso; criar faxina periódica se o volume crescer.
+export const enviarFotoPostagem = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+    try {
+        const file = await lerArquivoFoto(req);
+        const resultado = await salvarFoto(file, 'postagens');
+        logger.info(`Foto de postagem enviada por ${(req as any).user.email}: ${resultado.storagePath}`);
+        res.status(201).json({ sucesso: true, foto: resultado.storagePath, previewUrl: resultado.url });
     } catch (error) {
         next(error);
     }

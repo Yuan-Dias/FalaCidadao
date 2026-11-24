@@ -4,6 +4,7 @@ import {
     extrairReferenciaEstavel,
     gerarUrlAssinada,
     resolverUrlFotoParaLeitura,
+    resolverUrlsFotoParaLeitura,
     salvarFoto,
     excluirFotoStorage,
     verificarExistenciaObjetoStorage
@@ -148,7 +149,7 @@ describe('StorageService (Supabase Storage & Fallback Local)', () => {
             assert.strictEqual(resolvida, 'https://signed.supabase/demandas/2026/11/foto-nova.jpg?token=abc');
         });
 
-        it('deve retornar o caminho como fallback seguro se o Supabase falhar na assinatura', async () => {
+        it('deve retornar null (sem foto) se o Supabase falhar na assinatura, sem expor o caminho interno', async () => {
             const mockClient: any = {
                 storage: {
                     from: () => ({
@@ -163,7 +164,36 @@ describe('StorageService (Supabase Storage & Fallback Local)', () => {
 
             const caminho = 'demandas/2026/11/foto-inexistente.jpg';
             const resolvida = await resolverUrlFotoParaLeitura(caminho);
-            assert.strictEqual(resolvida, caminho);
+            assert.strictEqual(resolvida, null);
+        });
+
+        it('local:// vira link do disco local, e a lista assina várias fotos numa chamada só', async () => {
+            assert.match(String(await resolverUrlFotoParaLeitura('local://uploads/foto-abc.png')), /^http:\/\/[^/]+\/uploads\/foto-abc\.png$/);
+
+            let chamadas = 0;
+            setCustomSupabaseClient({
+                storage: {
+                    from: () => ({
+                        createSignedUrls: async (paths: string[]) => {
+                            chamadas++;
+                            return { data: paths.map((p) => ({ path: p, signedUrl: `https://assinado/${p}` })), error: null };
+                        },
+                    }),
+                },
+            } as any);
+            const urls = await resolverUrlsFotoParaLeitura([
+                'postagens/2026/11/foto-a.jpg',
+                null,
+                'http://localhost:3000/uploads/foto-b.png',
+                'demandas/2026/11/foto-c.jpg',
+            ]);
+            assert.deepStrictEqual(urls, [
+                'https://assinado/postagens/2026/11/foto-a.jpg',
+                null,
+                'http://localhost:3000/uploads/foto-b.png',
+                'https://assinado/demandas/2026/11/foto-c.jpg',
+            ]);
+            assert.strictEqual(chamadas, 1);
         });
     });
 

@@ -12,6 +12,7 @@ interface Postagem {
   protocolo: string | null;
   data_publicacao: string;
   autor_nome: string;
+  fotoUrl: string | null;
 }
 
 // Campos usados de GET /api/admin/demandas?status=CONCLUIDA (a secretaria só recebe as do setor dela).
@@ -49,6 +50,10 @@ export const Postagens_gestor: React.FC = () => {
   const [conteudo, setConteudo] = useState('');
   const [salvando, setSalvando] = useState(false);
   const [mensagem, setMensagem] = useState<{ tipo: 'ok' | 'erro'; texto: string } | null>(null);
+  // Foto: undefined = não mexeu (mantém a atual), null = remover, texto = caminho da foto nova.
+  const [fotoNova, setFotoNova] = useState<string | null | undefined>(undefined);
+  const [fotoPreview, setFotoPreview] = useState<string | null>(null);
+  const [enviandoFoto, setEnviandoFoto] = useState(false);
 
   // Número da busca mais recente: resposta de busca antiga é descartada.
   const ultimaBusca = useRef(0);
@@ -101,16 +106,47 @@ export const Postagens_gestor: React.FC = () => {
     setTitulo('');
     setProtocolo('');
     setConteudo('');
+    setFotoPreview(null);
+    setFotoNova(undefined);
     setMensagem(null);
   };
 
   const editar = (p: Postagem) => {
-    if (salvando) return; // trocar durante o envio apagaria o formulário da nova postagem
+    if (salvando || enviandoFoto) return; // trocar durante o envio apagaria o formulário da nova postagem
     setEditandoId(p.id);
     setTitulo(p.titulo);
     setProtocolo(p.protocolo ?? '');
     setConteudo(p.conteudo);
+    setFotoPreview(p.fotoUrl ?? null);
+    setFotoNova(undefined);
     setMensagem(null);
+  };
+
+  // Envia a foto na hora da escolha; o caminho devolvido vai junto ao salvar a postagem.
+  const escolherFoto = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const arquivo = e.target.files?.[0];
+    e.target.value = ''; // permite escolher o mesmo arquivo de novo
+    if (!arquivo) return;
+    setEnviandoFoto(true);
+    setMensagem(null);
+    try {
+      const form = new FormData();
+      form.append('foto', arquivo);
+      const r = await apiFetch('/api/admin/postagens/foto', { method: 'POST', body: form });
+      const c = await r.json().catch(() => null);
+      if (!r.ok || typeof c?.foto !== 'string') throw new Error(c?.erro ?? 'Não foi possível enviar a foto.');
+      setFotoNova(c.foto);
+      setFotoPreview(c.previewUrl ?? null);
+    } catch (erro) {
+      setMensagem({ tipo: 'erro', texto: erro instanceof Error ? erro.message : 'Não foi possível enviar a foto.' });
+    } finally {
+      setEnviandoFoto(false);
+    }
+  };
+
+  const removerFoto = () => {
+    setFotoPreview(null);
+    setFotoNova(null);
   };
 
   const salvar = async () => {
@@ -126,7 +162,13 @@ export const Postagens_gestor: React.FC = () => {
       const r = await apiFetch(editandoId ? `/api/admin/postagens/${editandoId}` : '/api/admin/postagens', {
         method: editandoId ? 'PUT' : 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ titulo: titulo.trim(), conteudo: conteudo.trim(), protocolo: protocolo.trim() || null }),
+        body: JSON.stringify({
+          titulo: titulo.trim(),
+          conteudo: conteudo.trim(),
+          protocolo: protocolo.trim() || null,
+          // undefined some do JSON: a foto atual é mantida.
+          foto: fotoNova,
+        }),
       });
       const c = await r.json().catch(() => null);
       if (!r.ok) throw new Error(c?.erro ?? 'Não foi possível salvar a postagem.');
@@ -261,6 +303,9 @@ export const Postagens_gestor: React.FC = () => {
                       isSelected ? 'bg-[#f0fbf2] border-2 border-[#30a838]' : 'bg-white border-slate-300 hover:border-slate-400'
                     }`}
                   >
+                    {item.fotoUrl && (
+                      <img src={item.fotoUrl} alt="" loading="lazy" className="w-full h-24 object-cover rounded-lg mb-2 border border-slate-200" />
+                    )}
                     <div className="flex justify-between items-center mb-1">
                       {item.protocolo ? (
                         <span className="font-extrabold text-[#30a838] text-xs">{item.protocolo}</span>
@@ -391,6 +436,43 @@ export const Postagens_gestor: React.FC = () => {
               </div>
             </div>
 
+            {/* FOTO */}
+            <div className="space-y-2">
+              <span id="post-foto-rotulo" className="block text-xs font-extrabold text-slate-800">Foto (opcional)</span>
+              {fotoPreview ? (
+                <div className="space-y-2">
+                  <img src={fotoPreview} alt="Prévia da foto da postagem" className="w-full max-h-64 object-cover rounded-lg border border-slate-300" />
+                  <div className="flex gap-2">
+                    <label className="border border-slate-400 hover:bg-slate-50 text-slate-900 font-extrabold text-xs px-4 py-2 rounded-lg cursor-pointer">
+                      Trocar foto
+                      <input type="file" accept="image/jpeg,image/png,image/webp" onChange={escolherFoto} disabled={enviandoFoto || salvando} className="sr-only" />
+                    </label>
+                    <button
+                      type="button"
+                      onClick={removerFoto}
+                      disabled={enviandoFoto || salvando}
+                      className="border border-rose-300 text-rose-600 hover:bg-rose-50 font-extrabold text-xs px-4 py-2 rounded-lg disabled:opacity-50"
+                    >
+                      Remover foto
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <label className="border-2 border-dashed border-[#a2e0a7] bg-[#eaf6eb] hover:bg-[#e1f3e3] p-5 rounded-xl flex flex-col items-center justify-center cursor-pointer transition-colors text-center">
+                  <span className="text-xs font-black text-[#2e9d36]">{enviandoFoto ? 'Enviando foto...' : 'Escolher foto'}</span>
+                  <span className="text-[10px] text-slate-500 font-bold mt-1">JPG, PNG ou WEBP, até 10 MB. Ex.: a foto da obra concluída.</span>
+                  <input
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp"
+                    aria-labelledby="post-foto-rotulo"
+                    onChange={escolherFoto}
+                    disabled={enviandoFoto || salvando}
+                    className="sr-only"
+                  />
+                </label>
+              )}
+            </div>
+
             {/* DICAS */}
             <div className="bg-[#e0f2fe] border border-[#93c5fd] rounded-xl p-4 flex gap-3.5 items-start">
               <div className="w-8 h-8 rounded-full bg-[#0284c7] text-white font-black flex items-center justify-center flex-shrink-0 text-sm">
@@ -406,7 +488,7 @@ export const Postagens_gestor: React.FC = () => {
               <button
                 type="button"
                 onClick={limpar}
-                disabled={salvando}
+                disabled={salvando || enviandoFoto}
                 className="border border-slate-400 hover:bg-slate-50 text-slate-900 font-extrabold px-5 py-2.5 rounded-lg transition-colors shadow-sm disabled:opacity-50"
               >
                 Cancelar
@@ -414,7 +496,7 @@ export const Postagens_gestor: React.FC = () => {
               <button
                 type="button"
                 onClick={salvar}
-                disabled={salvando}
+                disabled={salvando || enviandoFoto}
                 className="bg-[#30a838] hover:bg-[#25822b] text-white font-black px-6 py-2.5 rounded-lg transition-colors shadow-sm flex items-center gap-2 disabled:opacity-50"
               >
                 <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth="2.5">

@@ -8,6 +8,7 @@ export interface Postagem {
   data_publicacao?: string;
   autor?: string;
   setor?: string;
+  fotoUrl?: string | null;
 }
 
 export interface PostagensPaginadas {

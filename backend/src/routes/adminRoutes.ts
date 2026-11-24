@@ -7,7 +7,8 @@ import {
     editarDemanda
 } from '../controllers/adminDemandaController.js';
 import { dashboard, obterPerfil, alterarSenha } from '../controllers/adminController.js';
-import { atualizarPostagem, criarPostagem, listarPostagensAdmin } from "../controllers/postagemController.js";
+import { atualizarPostagem, criarPostagem, listarPostagensAdmin, enviarFotoPostagem } from "../controllers/postagemController.js";
+import { limitadorIp } from "../middleware/rateLimiter.js";
 
 const router = Router();
 
@@ -318,6 +319,33 @@ router.get('/postagens', listarPostagensAdmin);
  *         description: Postagem criada
  */
 router.post('/postagens', criarPostagem);
+
+/**
+ * @swagger
+ * /api/admin/postagens/foto:
+ *   post:
+ *     summary: Envia a foto de uma postagem (Supabase Storage, pasta postagens/)
+ *     tags: [Administração]
+ *     security:
+ *       - bearerAuth: []
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         multipart/form-data:
+ *           schema:
+ *             type: object
+ *             properties:
+ *               foto:
+ *                 type: string
+ *                 format: binary
+ *                 description: JPG, PNG ou WEBP até 10MB
+ *     responses:
+ *       201:
+ *         description: "foto (caminho a enviar no POST/PUT da postagem) e previewUrl (link assinado temporário)"
+ *       400:
+ *         description: Arquivo ausente, grande demais ou formato não aceito
+ */
+router.post('/postagens/foto', limitadorIp, enviarFotoPostagem);
 
 /**
  * @swagger

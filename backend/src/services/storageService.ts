@@ -68,13 +68,13 @@ export function extrairReferenciaEstavel(fotoUrlOuPath: string | null | undefine
     if (str.startsWith('local://')) {
         return str;
     }
-    if (str.startsWith('demandas/') && !str.includes('://')) {
+    if (/^(demandas|postagens)\//.test(str) && !str.includes('://')) {
         return str;
     }
 
     // 2. Extrai de URL assinada ou pública do Supabase
     // Ex: https://<ref>.supabase.co/storage/v1/object/(sign|public)/<bucket>/demandas/2026/11/foto-UUID.jpg?token=...
-    const matchSupabaseUrl = str.match(/\/storage\/v1\/object\/(?:sign|public)\/[^/]+\/(demandas\/[^?#]+)/i);
+    const matchSupabaseUrl = str.match(/\/storage\/v1\/object\/(?:sign|public)\/[^/]+\/((?:demandas|postagens)\/[^?#]+)/i);
     if (matchSupabaseUrl && matchSupabaseUrl[1]) {
         return decodeURIComponent(matchSupabaseUrl[1]);
     }
@@ -123,29 +123,49 @@ export async function resolverUrlFotoParaLeitura(referenciaOuUrl: string | null 
     const ref = referenciaOuUrl.trim();
     if (!ref) return null;
 
-    // Se for URL legada local (http://, https:// apontando para /uploads ou relativa /uploads/)
-    if (ref.includes('/uploads/') || (!ref.includes('demandas/') && !ref.startsWith('local://') && /^https?:\/\//.test(ref))) {
-        return ref;
-    }
-
-    // Se for referência local de desenvolvimento
+    // Referência local de desenvolvimento (antes do teste de '/uploads/', que também casaria com 'local://uploads/').
     if (ref.startsWith('local://')) {
         const nome = ref.replace(/^local:\/\/uploads\//, '').replace(/^local:\/\//, '');
         const baseUrl = process.env.API_BASE_URL || `http://localhost:${process.env.PORT || 3000}`;
         return `${baseUrl}/uploads/${nome}`;
     }
 
-    // Se for referência a objeto no Supabase Storage
-    const storagePath = extrairReferenciaEstavel(ref);
-    if (storagePath && storagePath.startsWith('demandas/')) {
-        const urlAssinada = await gerarUrlAssinada(storagePath);
-        if (urlAssinada) {
-            return urlAssinada;
-        }
+    // Se for URL legada local (http://, https:// apontando para /uploads ou relativa /uploads/)
+    if (ref.includes('/uploads/') || (!/(demandas|postagens)\//.test(ref) && /^https?:\/\//.test(ref))) {
+        return ref;
     }
 
-    // Fallback seguro caso falhe a assinatura
+    // Se for referência a objeto no Supabase Storage
+    const storagePath = extrairReferenciaEstavel(ref);
+    if (storagePath && /^(demandas|postagens)\//.test(storagePath)) {
+        // Falha ao assinar: sem foto, em vez de devolver o caminho interno do bucket (imagem quebrada e vazamento).
+        return await gerarUrlAssinada(storagePath);
+    }
+
     return ref;
+}
+
+/** Igual a resolverUrlFotoParaLeitura, mas assina as fotos do Supabase numa chamada só (listas). */
+export async function resolverUrlsFotoParaLeitura(refs: (string | null | undefined)[]): Promise<(string | null)[]> {
+    const caminhos = refs.map((r) => {
+        const p = typeof r === 'string' && !r.trim().startsWith('local://') ? extrairReferenciaEstavel(r) : null;
+        return p && /^(demandas|postagens)\//.test(p) ? p : null;
+    });
+    const paraAssinar = [...new Set(caminhos.filter((p): p is string => !!p))];
+    const assinadas = new Map<string, string>();
+    const supabase = paraAssinar.length ? getSupabaseAdminClient() : null;
+    if (supabase) {
+        try {
+            const { data, error } = await supabase.storage
+                .from(SUPABASE_STORAGE_CONFIG.BUCKET_NAME)
+                .createSignedUrls(paraAssinar, SUPABASE_STORAGE_CONFIG.URL_ASSINADA_TTL_SEGUNDOS);
+            if (error) logger.warn('[SUPABASE STORAGE] Falha ao assinar URLs em lote:', error.message);
+            for (const item of data ?? []) if (item.path && item.signedUrl) assinadas.set(item.path, item.signedUrl);
+        } catch (err: any) {
+            logger.error('[SUPABASE STORAGE] Erro ao assinar URLs em lote:', err?.message || err);
+        }
+    }
+    return Promise.all(refs.map((r, i) => (caminhos[i] ? assinadas.get(caminhos[i]!) ?? null : resolverUrlFotoParaLeitura(r))));
 }
 
 /**
@@ -155,7 +175,8 @@ export async function resolverUrlFotoParaLeitura(referenciaOuUrl: string | null 
  * 3. Se o Supabase não estiver configurado, utiliza o fallback local no disco.
  */
 export const salvarFoto = async (
-    file: { name: string; type: string; size: number; arrayBuffer: () => Promise<ArrayBuffer> }
+    file: { name: string; type: string; size: number; arrayBuffer: () => Promise<ArrayBuffer> },
+    pasta: 'demandas' | 'postagens' = 'demandas'
 ): Promise<ResultadoUploadFoto> => {
     const arrayBuf = await file.arrayBuffer();
     const buffer = Buffer.from(arrayBuf);
@@ -185,7 +206,7 @@ export const salvarFoto = async (
             const ano = agora.getUTCFullYear();
             const mes = String(agora.getUTCMonth() + 1).padStart(2, '0');
             const idAleatorio = crypto.randomUUID();
-            const storagePath = `demandas/${ano}/${mes}/foto-${idAleatorio}${extensao}`;
+            const storagePath = `${pasta}/${ano}/${mes}/foto-${idAleatorio}${extensao}`;
 
             logger.info(`[SUPABASE STORAGE] Enviando buffer (${buffer.length} bytes) para bucket privado "${SUPABASE_STORAGE_CONFIG.BUCKET_NAME}": ${storagePath}`);
 

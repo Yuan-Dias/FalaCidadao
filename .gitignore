@@ -19,8 +19,9 @@ dist-ssr
 backend/uploads/*
 !backend/uploads/.gitkeep
 
-# Modelos locais de IA / ONNX
+# Modelos locais de IA / ONNX e Caches de tensores
 backend/assets/models/
+backend/assets/cache/
 
 # Editor directories and files
 .vscode/*

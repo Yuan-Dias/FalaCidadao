@@ -14,6 +14,7 @@ import {
     buscarFeedbackPorDemandaId,
     atualizarDecisaoFeedback
 } from '../repositories/classificacaoFeedbackRepository.js';
+import { resolverUrlFotoParaLeitura } from './storageService.js';
 
 /** Gestor acessa tudo; secretaria só demandas do próprio setor (demanda sem setor: só gestor). */
 export const podeAcessarSetor = (
@@ -37,13 +38,20 @@ export const obterTodasDemandas = async (
     user?: { tipo: string; setor: string | null }
 ): Promise<{ demandas: AdminDemanda[]; proximoUltimoId: string | null }> => {
     const resultado = await listarTodasDemandas(filtros, ultimoId, limite);
+    let demandas = resultado.demandas;
     if (user && user.tipo !== 'gestor') {
-        return {
-            ...resultado,
-            demandas: resultado.demandas.map(sanitizarDemandaParaSecretaria)
-        };
+        demandas = demandas.map(sanitizarDemandaParaSecretaria);
     }
-    return resultado;
+    const demandasComFoto = await Promise.all(
+        demandas.map(async (d) => ({
+            ...d,
+            fotoUrl: await resolverUrlFotoParaLeitura(d.fotoUrl)
+        }))
+    );
+    return {
+        ...resultado,
+        demandas: demandasComFoto
+    };
 };
 
 export const obterDemandaPorIdAdmin = async (
@@ -57,10 +65,11 @@ export const obterDemandaPorIdAdmin = async (
     if (!podeAcessarSetor(user, demanda.setor)) {
         throw new AppError('Acesso não autorizado para demandas de outro setor.', 403);
     }
-    if (user.tipo !== 'gestor') {
-        return sanitizarDemandaParaSecretaria(demanda);
-    }
-    return demanda;
+    const demandaBase = user.tipo !== 'gestor' ? sanitizarDemandaParaSecretaria(demanda) : demanda;
+    return {
+        ...demandaBase,
+        fotoUrl: await resolverUrlFotoParaLeitura(demandaBase.fotoUrl)
+    };
 };
 
 export const obterHistoricoAdmin = async (

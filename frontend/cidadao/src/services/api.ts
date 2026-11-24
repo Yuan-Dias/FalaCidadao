@@ -3,8 +3,16 @@ import { ERROS } from '@falacidadao/shared';
 import type { CodigoErro } from '@falacidadao/shared';
 import { toastService } from './toast.js';
 
+const resolverBaseUrl = (): string => {
+  const envUrl = (typeof import.meta !== 'undefined' && (import.meta as any).env?.VITE_API_URL)?.trim();
+  if (!envUrl) return '/api';
+  const limpo = envUrl.replace(/\/+$/, '');
+  // Garante que, caso informada a URL base do backend sem /api, o prefixo seja adicionado
+  return limpo.endsWith('/api') ? limpo : `${limpo}/api`;
+};
+
 export const api = axios.create({
-  baseURL: (typeof import.meta !== 'undefined' && (import.meta as any).env?.VITE_API_URL) || '/api',
+  baseURL: resolverBaseUrl(),
   timeout: 15000,
   headers: {
     'Content-Type': 'application/json',

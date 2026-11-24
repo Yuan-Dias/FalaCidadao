@@ -8,19 +8,20 @@ import logger from '../utils/logger.js';
 import { AppError } from '../utils/AppError.js';
 import { ERROS } from '@falacidadao/shared';
 import type { Demanda } from '../models/demandaModel.js';
+import { resolverUrlFotoParaLeitura } from '../services/storageService.js';
 
 /**
  * Sanitiza o retorno da demanda para o cidadão, removendo dados internos
  * do classificador inteligente, chaves criptográficas e infraestrutura.
  */
-export const sanitizarDemandaParaCidadao = (demanda: Demanda, cpfInformado?: string) => {
+export const sanitizarDemandaParaCidadao = (demanda: Demanda, cpfInformado?: string, fotoUrlResolvida?: string | null) => {
     return {
         id: demanda.id,
         protocolo: demanda.protocolo,
         descricao: demanda.descricao,
         endereco: demanda.endereco ?? null,
         origem_endereco: demanda.origem_endereco ?? null,
-        fotoUrl: demanda.fotoUrl ?? null,
+        fotoUrl: fotoUrlResolvida !== undefined ? fotoUrlResolvida : (demanda.fotoUrl ?? null),
         latitude: demanda.latitude ?? null,
         longitude: demanda.longitude ?? null,
         accuracy: demanda.accuracy ?? null,
@@ -30,6 +31,11 @@ export const sanitizarDemandaParaCidadao = (demanda: Demanda, cpfInformado?: str
         data_atualizacao: demanda.data_atualizacao || demanda.data_criacao,
         cpf: cpfInformado ? mascararCpf(cpfInformado) : (demanda.cpf ? mascararCpf(demanda.cpf) : undefined)
     };
+};
+
+export const formatarDemandaParaCidadao = async (demanda: Demanda, cpfInformado?: string) => {
+    const fotoUrl = await resolverUrlFotoParaLeitura(demanda.fotoUrl);
+    return sanitizarDemandaParaCidadao(demanda, cpfInformado, fotoUrl);
 };
 
 const obterCpfDaRequisicao = async (req: Request): Promise<string> => {
@@ -53,7 +59,7 @@ const obterCpfDaRequisicao = async (req: Request): Promise<string> => {
 
 export const criarDemanda = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
-        const { cpf, descricao, endereco, latitude, longitude, accuracy, origem_endereco, fotoUrl } = req.body;
+        const { cpf, descricao, endereco, latitude, longitude, accuracy, origem_endereco, fotoUrl, uploadToken } = req.body;
 
         if (!cpf || !descricao) {
             throw new AppError('CPF e Descrição são obrigatórios.', 400, 'E_CPF_OBRIGATORIO');
@@ -120,14 +126,17 @@ export const criarDemanda = async (req: Request, res: Response, next: NextFuncti
             latNum,
             lonNum,
             accNum,
-            origemTratada
+            origemTratada,
+            uploadToken ?? null
         );
+
+        const dadosRetorno = await formatarDemandaParaCidadao(resultado.demanda, cpf);
 
         res.status(201).json({
             sucesso: true,
             mensagem: 'Demanda registrada com sucesso!',
             protocolo: resultado.protocolo,
-            dados: sanitizarDemandaParaCidadao(resultado.demanda, cpf)
+            dados: dadosRetorno
         });
     } catch (error) {
         logger.error('Erro ao criar demanda:', error);
@@ -152,9 +161,11 @@ export const buscarDemanda = async (req: Request, res: Response, next: NextFunct
             throw new AppError('Demanda não encontrada ou CPF/UUID não confere.', 404, ERROS.E_DEMANDA_NAO_ENCONTRADA.codigo);
         }
 
+        const dadosRetorno = await formatarDemandaParaCidadao(demanda, cpf);
+
         res.status(200).json({
             sucesso: true,
-            dados: sanitizarDemandaParaCidadao(demanda, cpf)
+            dados: dadosRetorno
         });
     } catch (error) {
         logger.error('Erro ao buscar demanda:', error);
@@ -170,11 +181,15 @@ export const listarDemandas = async (req: Request, res: Response, next: NextFunc
 
         const { demandas, proximoUltimoId } = await listarDemandasPorCpfPaginado(cpf, ultimoId, limite);
 
+        const dadosFormatados = await Promise.all(
+            demandas.map((d) => formatarDemandaParaCidadao(d, cpf))
+        );
+
         res.status(200).json({
             sucesso: true,
             quantidade: demandas.length,
             proximoUltimoId,
-            dados: demandas.map((d) => sanitizarDemandaParaCidadao(d, cpf))
+            dados: dadosFormatados
         });
     } catch (error) {
         logger.error('Erro ao listar demandas:', error);

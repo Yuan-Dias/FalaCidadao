@@ -19,22 +19,57 @@ import { securityHeaders } from './middlewares/securityHeaders.js';
 
 dotenv.config({ quiet: true });
 
+/**
+ * Configura trust proxy de forma condicional e segura.
+ * - Na Vercel (process.env.VERCEL): ativa confiança no proxy de borda (hop 1) para leitura de X-Forwarded-For sanitizado.
+ * - Fora da Vercel: desativado por padrão (false) para impedir IP spoofing local contra o rate limiter.
+ * - Suporta configuração explícita e documentada via variável TRUST_PROXY (ex.: Nginx ou Cloudflare próprio).
+ */
+export function configurarTrustProxy(aplicacao: express.Application): void {
+    if (process.env.VERCEL) {
+        aplicacao.set('trust proxy', 1);
+    } else if (process.env.TRUST_PROXY) {
+        const tp = process.env.TRUST_PROXY.trim();
+        if (tp === 'true') {
+            aplicacao.set('trust proxy', true);
+        } else if (tp === 'false') {
+            aplicacao.set('trust proxy', false);
+        } else if (!isNaN(Number(tp))) {
+            aplicacao.set('trust proxy', Number(tp));
+        } else {
+            aplicacao.set('trust proxy', tp);
+        }
+    } else {
+        aplicacao.set('trust proxy', false);
+    }
+}
+
 const app = express();
+
+// Configuração segura de proxy reverso
+configurarTrustProxy(app);
 
 // Hardening de segurança
 app.disable('x-powered-by');
 app.use(securityHeaders);
 
-// Configuração estrita de CORS
-const origensPermitidas = process.env.ALLOWED_ORIGINS
-    ? process.env.ALLOWED_ORIGINS.split(',').map((o) => o.trim())
-    : [
-        'http://localhost:5173', // cidadão
-        'http://127.0.0.1:5173',
-        'http://localhost:5174', // painel da prefeitura
-        'http://127.0.0.1:5174',
-        'http://localhost:3000',
-    ];
+// Configuração estrita de CORS com suporte a múltiplas origens e limpeza de trailing slashes
+const origensPadrao = [
+    'http://localhost:5173', // cidadão local
+    'http://127.0.0.1:5173',
+    'http://localhost:5174', // painel da prefeitura local
+    'http://127.0.0.1:5174',
+    'http://localhost:3000',
+];
+
+const envOrigens = (process.env.ALLOWED_ORIGINS || process.env.CORS_ORIGIN)
+    ?.split(',')
+    .map((o) => o.trim().replace(/\/+$/, ''))
+    .filter(Boolean);
+
+const origensPermitidas = envOrigens && envOrigens.length > 0
+    ? [...new Set([...origensPadrao, ...envOrigens])]
+    : origensPadrao;
 
 app.use(
     cors({
@@ -73,3 +108,4 @@ app.use('/api/upload', uploadRoutes);
 app.use(errorHandler);
 
 export { app };
+export default app;

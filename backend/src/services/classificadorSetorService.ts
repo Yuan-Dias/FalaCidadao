@@ -156,6 +156,21 @@ class ClassificadorSetorService {
         return this.disponivel;
     }
 
+    /**
+     * Extrai o vetor de embedding normalizado (L2, mean pooling) reutilizando o pipeline singleton.
+     * Permite que serviços experimentais ou de comparação compartilhem a mesma instância em CPU.
+     */
+    public async extrairEmbedding(texto: string): Promise<number[] | null> {
+        if (!this.disponivel || !this.extractor) {
+            const ok = await this.inicializar();
+            if (!ok || !this.extractor) return null;
+        }
+        const textoLimpo = normalizarTextoClassificacao(texto);
+        if (!textoLimpo) return null;
+        const out = await this.extractor(textoLimpo, { pooling: 'mean', normalize: true });
+        return Array.from(out.data) as number[];
+    }
+
     public getStatus(): { inicializado: boolean; disponivel: boolean; erro: string | null } {
         return {
             inicializado: this.inicializado,

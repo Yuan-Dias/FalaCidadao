@@ -127,7 +127,7 @@ export default function LoginGestao() {
           />
 
           {!isMobile && (
-            <div style={{ textAlign: 'left', width: '100%' }}>
+            <div style={styles.gestaoBox}>
               <h2 style={styles.gestaoTitle}>Gestão Pública</h2>
               <p style={styles.gestaoSubtitle}>
                 Acesse o painel de gestão para acompanhar analise e responder as demandas da população
@@ -236,16 +236,30 @@ export default function LoginGestao() {
 }
 
 const styles: { [key: string]: React.CSSProperties } = {
+  // Cartão translúcido: separa o texto do desenho do prédio no fundo.
+  gestaoBox: {
+    width: '100%',
+    boxSizing: 'border-box',
+    textAlign: 'left',
+    background: 'rgba(255, 255, 255, 0.88)',
+    backdropFilter: 'blur(6px)',
+    borderLeft: '5px solid #30a838',
+    borderRadius: '16px',
+    padding: '18px 22px',
+    boxShadow: '0 8px 24px rgba(15, 23, 42, 0.12)',
+  },
   gestaoTitle: {
     color: '#0e5a0e',
-    fontSize: '24px',
-    fontWeight: 'bold',
-    marginBottom: '10px',
+    fontSize: '26px',
+    fontWeight: 800,
+    letterSpacing: '-0.3px',
+    margin: '0 0 6px 0',
   },
   gestaoSubtitle: {
-    color: '#666666',
+    color: '#334155',
     fontSize: '15px',
-    lineHeight: '1.5',
+    fontWeight: 500,
+    lineHeight: 1.6,
     margin: 0,
   },
   cardTitle: {

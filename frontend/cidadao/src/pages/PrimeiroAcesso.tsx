@@ -8,12 +8,6 @@ export default function PrimeiroAcesso() {
       
       <div className="w-full max-w-[360px] flex flex-col items-center flex-1 justify-between mx-auto relative">
         
-        <div className="absolute top-2 right-2 text-slate-300">
-          <svg className="w-6 h-6" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
-            <path strokeLinecap="round" strokeLinejoin="round" d="M12 21v-8.25M15.75 21v-8.25M8.25 21v-8.25M3 9l9-6 9 6m-1.5 12V10.332A48.36 48.36 0 0012 9.75c-2.551 0-5.056.2-7.5.582V21M3 21h18M12 6.75h.008v.008H12V6.75z" />
-          </svg>
-        </div>
-
         <div className="flex flex-col items-center w-full mt-8">
           
           <div className="flex items-center gap-3 mb-12">

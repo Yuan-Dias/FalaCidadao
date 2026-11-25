@@ -65,7 +65,7 @@ export default function RecuperarSenha() {
           flexDirection: 'column',
           alignItems: isMobile ? 'center' : 'flex-start',
           justifyContent: isMobile ? 'center' : 'flex-start',
-          padding: isMobile ? '20px' : '50px 20px 0 80px',
+          padding: isMobile ? '20px' : '40px 20px 0 80px',
           boxSizing: 'border-box',
         }}
       >
@@ -73,25 +73,27 @@ export default function RecuperarSenha() {
           style={{
             textAlign: isMobile ? 'center' : 'left',
             maxWidth: '380px',
-            marginTop: isMobile ? '0' : '10px',
+            width: '100%',
+            marginTop: 0,
             display: 'flex',
             flexDirection: 'column',
             alignItems: isMobile ? 'center' : 'flex-start',
           }}
         >
+          {/* No computador, logo e cartão compactos para caberem no céu, acima do prédio do fundo. */}
           <img
             src={logoImg}
             alt="FalaCidadão"
             style={{
-              maxWidth: '260px',
+              maxWidth: isMobile ? '260px' : '190px',
               width: '100%',
               height: 'auto',
-              marginBottom: '16px',
+              marginBottom: isMobile ? '16px' : '12px',
             }}
           />
 
           {!isMobile && (
-            <div style={{ textAlign: 'left', width: '100%' }}>
+            <div style={styles.gestaoBox}>
               <h2 style={styles.gestaoTitle}>
                 Recupere o seu acesso ao seu painel
               </h2>
@@ -261,17 +263,31 @@ export default function RecuperarSenha() {
 }
 
 const styles: { [key: string]: React.CSSProperties } = {
+  // Mesmo cartão do login: separa o texto do desenho do prédio no fundo.
+  gestaoBox: {
+    width: '100%',
+    boxSizing: 'border-box',
+    textAlign: 'left',
+    background: 'rgba(255, 255, 255, 0.88)',
+    backdropFilter: 'blur(6px)',
+    borderLeft: '5px solid #30a838',
+    borderRadius: '16px',
+    padding: '14px 18px',
+    boxShadow: '0 8px 24px rgba(15, 23, 42, 0.12)',
+  },
   gestaoTitle: {
     color: '#0e5a0e',
-    fontSize: '28px',
-    fontWeight: 'bold',
-    marginBottom: '10px',
-    lineHeight: '1.2',
+    fontSize: '22px',
+    fontWeight: 800,
+    letterSpacing: '-0.3px',
+    lineHeight: 1.25,
+    margin: '0 0 6px 0',
   },
   gestaoSubtitle: {
-    color: '#555555',
-    fontSize: '15px',
-    lineHeight: '1.4',
+    color: '#334155',
+    fontSize: '14px',
+    fontWeight: 500,
+    lineHeight: 1.6,
     margin: 0,
   },
   iconCircle: {

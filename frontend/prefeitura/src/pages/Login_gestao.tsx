@@ -73,10 +73,6 @@ export default function LoginGestao() {
     }
   };
 
-  const handleVoltarCidadao = () => {
-    const urlCidadao = (import.meta.env?.VITE_CIDADAO_URL as string | undefined)?.trim() || 'http://localhost:5173';
-    window.location.href = urlCidadao;
-  };
 
   return (
     <div
@@ -87,7 +83,7 @@ export default function LoginGestao() {
         width: '100vw',
         backgroundImage: `url(${fundoLogin})`,
         backgroundSize: 'cover',
-        backgroundPosition: 'center',
+        backgroundPosition: 'center bottom',
         backgroundRepeat: 'no-repeat',
         fontFamily: 'Arial, sans-serif',
         boxSizing: 'border-box',
@@ -109,20 +105,21 @@ export default function LoginGestao() {
           style={{
             textAlign: 'center',
             maxWidth: '420px',
-            marginTop: isMobile ? '0' : '40px',
+            marginTop: 0,
             display: 'flex',
             flexDirection: 'column',
             alignItems: 'center',
           }}
         >
+          {/* No computador, logo e cartão compactos para caberem no céu, acima do prédio do fundo. */}
           <img
             src={logoImg}
             alt="FalaCidadão"
             style={{
-              maxWidth: '350px',
+              maxWidth: isMobile ? '350px' : '190px',
               width: '100%',
               height: 'auto',
-              marginBottom: '24px',
+              marginBottom: isMobile ? '24px' : '12px',
             }}
           />
 
@@ -221,14 +218,6 @@ export default function LoginGestao() {
               Redefinir Senha
             </button>
           </div>
-
-          <button
-            type="button"
-            onClick={handleVoltarCidadao}
-            style={styles.btnSecondary}
-          >
-            ← Voltar como cidadão
-          </button>
         </div>
       </div>
     </div>
@@ -245,19 +234,19 @@ const styles: { [key: string]: React.CSSProperties } = {
     backdropFilter: 'blur(6px)',
     borderLeft: '5px solid #30a838',
     borderRadius: '16px',
-    padding: '18px 22px',
+    padding: '14px 18px',
     boxShadow: '0 8px 24px rgba(15, 23, 42, 0.12)',
   },
   gestaoTitle: {
     color: '#0e5a0e',
-    fontSize: '26px',
+    fontSize: '22px',
     fontWeight: 800,
     letterSpacing: '-0.3px',
     margin: '0 0 6px 0',
   },
   gestaoSubtitle: {
     color: '#334155',
-    fontSize: '15px',
+    fontSize: '14px',
     fontWeight: 500,
     lineHeight: 1.6,
     margin: 0,
@@ -358,19 +347,5 @@ const styles: { [key: string]: React.CSSProperties } = {
     textDecoration: 'underline',
     padding: 0,
     fontSize: '15px',
-  },
-  btnSecondary: {
-    backgroundColor: '#ffffff',
-    color: '#0e5a0e',
-    border: '1px solid #0e5a0e',
-    borderRadius: '10px',
-    padding: '16px',
-    fontSize: '16px',
-    fontWeight: 'bold',
-    cursor: 'pointer',
-    width: '100%',
-    display: 'flex',
-    alignItems: 'center',
-    justifyContent: 'center',
   },
 };

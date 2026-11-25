@@ -3,11 +3,23 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "main": "./contracts/index.ts",
+  "main": "./dist/index.js",
   "types": "./contracts/index.ts",
   "exports": {
-    ".": "./contracts/index.ts",
-    "./contracts": "./contracts/index.ts",
-    "./contracts/*": "./contracts/*.ts"
+    ".": {
+      "types": "./contracts/index.ts",
+      "browser": "./contracts/index.ts",
+      "default": "./dist/index.js"
+    },
+    "./contracts": {
+      "types": "./contracts/index.ts",
+      "browser": "./contracts/index.ts",
+      "default": "./dist/index.js"
+    },
+    "./contracts/*": {
+      "types": "./contracts/*.ts",
+      "browser": "./contracts/*.ts",
+      "default": "./dist/*.js"
+    }
   }
 }

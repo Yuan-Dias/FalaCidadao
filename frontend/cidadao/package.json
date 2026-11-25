@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
+    "pretest": "tsc -p ../../shared",
     "test": "npx tsx --test test/**/*.test.ts",
     "lint": "eslint .",
     "preview": "vite preview"

@@ -33,3 +33,6 @@ backend/assets/cache/
 *.njsproj
 *.sln
 *.sw?
+
+# Versão compilada do pacote compartilhado (gerada no npm install)
+shared/dist/

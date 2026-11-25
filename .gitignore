@@ -16,6 +16,7 @@ dist-ssr
 !.env.example
 
 # Uploads
+uploads/
 backend/uploads/*
 !backend/uploads/.gitkeep
 

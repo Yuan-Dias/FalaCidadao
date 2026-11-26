@@ -6,7 +6,8 @@
     "rootDir": "contracts",
     "outDir": "dist",
     "strict": true,
-    "skipLibCheck": true
+    "skipLibCheck": true,
+    "declaration": true
   },
   "include": ["contracts"]
 }

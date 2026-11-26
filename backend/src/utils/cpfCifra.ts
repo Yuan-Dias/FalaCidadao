@@ -6,7 +6,7 @@ const ALGORITHM = 'aes-256-gcm';
 const IV_LENGTH = 12; // Padrão recomendado para GCM
 
 const getCipherKey = (): Buffer => {
-    const keyEnv = process.env.CPF_CIPHER_KEY;
+    const keyEnv = process.env.CPF_CIPHER_KEY || process.env.CPF_ENCRYPTION_KEY;
     if (!keyEnv) {
         if (process.env.NODE_ENV === 'production') {
             throw new Error('CPF_CIPHER_KEY não configurado em ambiente de produção!');

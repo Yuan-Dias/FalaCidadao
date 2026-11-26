@@ -4,6 +4,9 @@
   "private": true,
   "type": "module",
   "main": "./dist/index.js",
+  "scripts": {
+    "build": "tsc"
+  },
   "types": "./contracts/index.ts",
   "exports": {
     ".": {

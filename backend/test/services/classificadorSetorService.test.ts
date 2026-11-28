@@ -4,13 +4,14 @@ import {
     classificadorSetorService,
     cosineSimilarity,
     normalizarTextoClassificacao,
-    calcularBonusLexico
+    calcularBonusLexico,
+    clampScoreExibicao
 } from '../../src/services/classificadorSetorService.js';
 import { StatusProcessamentoClassificacao, StatusRevisaoClassificacao } from '@falacidadao/shared';
 
 describe('classificadorSetorService - Motor Semântico Inteligente', () => {
 
-    describe('Funções Matemáticas e Pré-Processamento', () => {
+    describe('Funções Matemáticas, Pré-Processamento e Clipping', () => {
         it('cosineSimilarity deve calcular similaridade correta entre vetores', () => {
             const v1 = [1, 0, 0];
             const v2 = [1, 0, 0];
@@ -55,6 +56,28 @@ describe('classificadorSetorService - Motor Semântico Inteligente', () => {
             const bonus = calcularBonusLexico('LÂMPADA apagada', palavrasChave);
             assert.strictEqual(bonus, 0.04);
         });
+
+        it('clampScoreExibicao deve limitar 1.0142 estritamente a 1.0', () => {
+            assert.strictEqual(clampScoreExibicao(1.0142), 1.0);
+            assert.strictEqual(clampScoreExibicao(1.08), 1.0);
+            assert.strictEqual(clampScoreExibicao(2.5), 1.0);
+        });
+
+        it('clampScoreExibicao deve preservar scores válidos no intervalo [0, 1]', () => {
+            assert.strictEqual(clampScoreExibicao(0.85), 0.85);
+            assert.strictEqual(clampScoreExibicao(0.52), 0.52);
+            assert.strictEqual(clampScoreExibicao(0.7123), 0.7123);
+        });
+
+        it('clampScoreExibicao deve preservar zero exato', () => {
+            assert.strictEqual(clampScoreExibicao(0), 0);
+            assert.strictEqual(clampScoreExibicao(0.0), 0);
+        });
+
+        it('clampScoreExibicao deve limitar valores negativos a 0', () => {
+            assert.strictEqual(clampScoreExibicao(-0.15), 0);
+            assert.strictEqual(clampScoreExibicao(-1.0), 0);
+        });
     });
 
     describe('Inicialização e Operação do Modelo Local', () => {
@@ -78,8 +101,16 @@ describe('classificadorSetorService - Motor Semântico Inteligente', () => {
             assert.strictEqual(sugestao.setorSugerido, 'Iluminação Pública');
             assert.strictEqual(sugestao.statusRevisao, StatusRevisaoClassificacao.AGUARDANDO_REVISAO);
             assert.ok(sugestao.score !== null && sugestao.score >= 0.52);
+            assert.ok(sugestao.score <= 1.0, 'Score de apresentação nunca pode exceder 1.0');
             assert.ok(sugestao.margem !== null && sugestao.margem >= 0.05);
             assert.strictEqual(sugestao.metodo, 'minilm_hibrido');
+
+            // Verifica alternativas
+            assert.ok(Array.isArray(sugestao.alternativas));
+            sugestao.alternativas.forEach((alt) => {
+                assert.ok(alt.score <= 1.0, 'Alternativa não pode exceder 1.0');
+                assert.ok(alt.score >= 0, 'Alternativa não pode ser negativa');
+            });
         });
 
         it('deve resolver conflito concorrente de Dengue vs Água Parada apontando Saúde', async () => {
@@ -89,6 +120,7 @@ describe('classificadorSetorService - Motor Semântico Inteligente', () => {
             assert.strictEqual(sugestao.statusProcessamento, StatusProcessamentoClassificacao.CONCLUIDA);
             assert.strictEqual(sugestao.setorSugerido, 'Saúde');
             assert.ok(sugestao.score !== null && sugestao.score >= 0.52);
+            assert.ok(sugestao.score <= 1.0);
         });
 
         it('deve acionar abstenção matemática para relato muito curto ou vago', async () => {
@@ -105,6 +137,17 @@ describe('classificadorSetorService - Motor Semântico Inteligente', () => {
             assert.strictEqual(sugestaoVago.statusProcessamento, StatusProcessamentoClassificacao.ABSTENCAO);
             assert.strictEqual(sugestaoVago.setorSugerido, null);
             assert.strictEqual(sugestaoVago.statusRevisao, StatusRevisaoClassificacao.ENCAMINHADA_TRIAGEM_MANUAL);
+        });
+
+        it('deve garantir que manifestações com casamento perfeito de termos e cosseno alto sejam limitadas a 1.0 sem alterar decisão e margem', async () => {
+            // "Poste com lâmpada apagada" casa com 'poste' e 'lampada' (+0.08 de bônus léxico)
+            const textoExato = 'Poste de iluminação pública com lâmpada apagada na rua escura';
+            const sugestao = await classificadorSetorService.classificar(textoExato);
+
+            assert.strictEqual(sugestao.statusProcessamento, StatusProcessamentoClassificacao.CONCLUIDA);
+            assert.strictEqual(sugestao.setorSugerido, 'Iluminação Pública');
+            assert.ok(sugestao.score !== null && sugestao.score <= 1.0, `Score apresentado (${sugestao.score}) deve ser <= 1.0`);
+            assert.ok(sugestao.margem !== null && sugestao.margem > 0, 'Margem deve ser preservada estritamente com base nos scores brutos');
         });
     });
 });

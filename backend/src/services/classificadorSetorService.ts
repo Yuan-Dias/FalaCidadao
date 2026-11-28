@@ -37,6 +37,15 @@ export function cosineSimilarity(a: number[], b: number[]): number {
     return dotProduct / denominador;
 }
 
+
+/**
+ * Limita numericamente um score para o intervalo seguro de exibição [0, 1].
+ * APLICADO EXCLUSIVAMENTE NA CAMADA DE APRESENTAÇÃO/DTO (sem afetar ranking ou decisão).
+ */
+export function clampScoreExibicao(score: number): number {
+    return Math.max(0, Math.min(1, Number(score.toFixed(4))));
+}
+
 export function normalizarTextoClassificacao(str: string): string {
     if (!str) return '';
     return str
@@ -235,7 +244,11 @@ class ClassificadorSetorService {
                     scoreCossenoPuro: Number(scoreCosseno.toFixed(4)),
                     bonusLexico: Number(bonusLexico.toFixed(4))
                 };
-            }).sort((a, b) => b.score - a.score);
+            }).sort((a, b) => {
+                if (b.score !== a.score) return b.score - a.score;
+                if (b.scoreCossenoPuro !== a.scoreCossenoPuro) return b.scoreCossenoPuro - a.scoreCossenoPuro;
+                return a.setor.localeCompare(b.setor);
+            });
 
             const top1 = ranking[0];
             const top2 = ranking[1];
@@ -243,17 +256,17 @@ class ClassificadorSetorService {
 
             const alternativas: AlternativaClassificacao[] = ranking.slice(0, 3).map((r) => ({
                 setor: r.setor,
-                score: r.score
+                score: clampScoreExibicao(r.score)
             }));
 
-            // Aplicação rigorosa dos limiares calibrados (Score >= 0.52 e Margem >= 0.05)
+            // Aplicação rigorosa dos limiares calibrados (Score >= 0.52 e Margem >= 0.05) sobre scores brutos
             const atendeScore = top1.score >= CLASSIFICADOR_CONFIG.SCORE_MINIMO_CONFIANCA;
             const atendeMargem = margem >= CLASSIFICADOR_CONFIG.MARGEM_MINIMA_SEPARACAO;
 
             if (atendeScore && atendeMargem) {
                 return {
                     setorSugerido: top1.setor,
-                    score: top1.score,
+                    score: clampScoreExibicao(top1.score),
                     margem,
                     alternativas,
                     statusProcessamento: StatusProcessamentoClassificacao.CONCLUIDA,
@@ -268,7 +281,7 @@ class ClassificadorSetorService {
             // Abstenção matemática ativa quando há incerteza ou ambiguidade
             return {
                 setorSugerido: null, // Sugestão formal abstida para proteger secretarias de falso positivo
-                score: top1.score,
+                score: clampScoreExibicao(top1.score),
                 margem,
                 alternativas,
                 statusProcessamento: StatusProcessamentoClassificacao.ABSTENCAO,

@@ -29,7 +29,7 @@ const paraAdminDemanda = (doc: FirebaseFirestore.DocumentSnapshot): AdminDemanda
 export const listarTodasDemandas = async (
     filtros?: {
         status?: DemandaStatus;
-        setor?: string;
+        setor?: string | null;
         dataInicio?: string;
         dataFim?: string;
     },
@@ -39,7 +39,7 @@ export const listarTodasDemandas = async (
     let query: FirebaseFirestore.Query = db.collection('demandas');
 
     if (filtros?.status) query = query.where('status', 'in', VARIACOES_STATUS[filtros.status]);
-    if (filtros?.setor) query = query.where('setor', '==', filtros.setor);
+    if (filtros?.setor !== undefined) query = query.where('setor', '==', filtros.setor);
     if (filtros?.dataInicio) query = query.where('data_criacao', '>=', filtros.dataInicio);
     if (filtros?.dataFim) query = query.where('data_criacao', '<=', filtros.dataFim);
 

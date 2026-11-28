@@ -119,7 +119,8 @@ describe('Validação do Worker Independente e Encerramento Gracioso', () => {
     });
 
     test('8. demandaService.ts não deve importar classificadorWorker nem onnxruntime', () => {
-        const demandaServicePath = path.resolve(process.cwd(), 'backend', 'src', 'services', 'demandaService.ts');
+        const baseDir = process.cwd().endsWith('backend') ? process.cwd() : path.resolve(process.cwd(), 'backend');
+        const demandaServicePath = path.resolve(baseDir, 'src', 'services', 'demandaService.ts');
         const conteudo = fs.readFileSync(demandaServicePath, 'utf-8');
 
         assert.strictEqual(
@@ -140,7 +141,8 @@ describe('Validação do Worker Independente e Encerramento Gracioso', () => {
     });
 
     test('9. workerServer.ts não deve importar server.ts nem express nem app.ts', () => {
-        const workerServerPath = path.resolve(process.cwd(), 'backend', 'src', 'workerServer.ts');
+        const baseDir = process.cwd().endsWith('backend') ? process.cwd() : path.resolve(process.cwd(), 'backend');
+        const workerServerPath = path.resolve(baseDir, 'src', 'workerServer.ts');
         const conteudo = fs.readFileSync(workerServerPath, 'utf-8');
 
         assert.strictEqual(

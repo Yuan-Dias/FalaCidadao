@@ -194,6 +194,51 @@ export const Demandas_gestor: React.FC = () => {
   const rotuloStatus = (status: DemandaStatus) => STATUS_LABEL[status] ?? status;
   const foto = fotoSegura(selecionada?.fotoUrl ?? null);
 
+  const renderTextoSetorResponsavel = (demanda: Demanda) => {
+    if (demanda.setor) {
+      return <span className="font-bold text-slate-900">{demanda.setor}</span>;
+    }
+    if (demanda.status_classificacao === StatusProcessamentoClassificacao.PENDENTE) {
+      return (
+        <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-amber-700 bg-amber-50 px-2 py-0.5 rounded border border-amber-200">
+          <span className="w-1.5 h-1.5 rounded-full bg-amber-400"></span>
+          Aguardando triagem automática
+        </span>
+      );
+    }
+    if (demanda.status_classificacao === StatusProcessamentoClassificacao.PROCESSANDO) {
+      return (
+        <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-blue-700 bg-blue-50 px-2 py-0.5 rounded border border-blue-200">
+          <span className="w-1.5 h-1.5 rounded-full bg-blue-500 animate-pulse"></span>
+          Triagem automática em andamento
+        </span>
+      );
+    }
+    if (
+      demanda.status_classificacao === StatusProcessamentoClassificacao.ABSTENCAO ||
+      demanda.sugestaoClassificacao?.statusRevisao === StatusRevisaoClassificacao.ENCAMINHADA_TRIAGEM_MANUAL
+    ) {
+      return (
+        <span className="inline-flex items-center gap-1.5 text-xs font-bold text-amber-800 bg-amber-100/80 px-2.5 py-0.5 rounded border border-amber-300">
+          <span className="w-1.5 h-1.5 rounded-full bg-amber-600"></span>
+          Setor não definido — aguardando triagem manual
+        </span>
+      );
+    }
+    if (
+      demanda.sugestaoClassificacao?.setorSugerido &&
+      demanda.sugestaoClassificacao?.statusRevisao === StatusRevisaoClassificacao.AGUARDANDO_REVISAO
+    ) {
+      return (
+        <span className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-800 bg-slate-100 px-2.5 py-0.5 rounded border border-slate-300">
+          <span className="w-1.5 h-1.5 rounded-full bg-amber-500"></span>
+          Setor sugerido pela IA: {demanda.sugestaoClassificacao.setorSugerido} — aguardando confirmação
+        </span>
+      );
+    }
+    return <span className="font-medium text-slate-500 italic">Não definido</span>;
+  };
+
   // Grava no backend (PATCH) e recarrega a demanda e o histórico: a tela mostra o que ficou salvo.
   const atualizar = async (dados: { status?: string; setor?: string }, confirmacao: string) => {
     if (!selecionada || !window.confirm(confirmacao)) return;
@@ -378,6 +423,7 @@ export const Demandas_gestor: React.FC = () => {
                         className="w-full bg-slate-50 border border-slate-300 rounded-lg p-2 text-slate-800 outline-none font-medium"
                       >
                         <option value="">Todos</option>
+                        <option value="SEM_SETOR">Sem setor definido / Pendentes</option>
                         {SETORES_MUNICIPAIS.map((s) => (
                           <option key={s} value={s}>{s}</option>
                         ))}
@@ -488,26 +534,48 @@ export const Demandas_gestor: React.FC = () => {
                       {/* Indicadores de triagem de setor visíveis exclusivamente para gestor */}
                       {perfil.tipo === 'gestor' && (
                         <>
-                          {item.sugestaoClassificacao?.statusRevisao === StatusRevisaoClassificacao.AGUARDANDO_REVISAO && item.sugestaoClassificacao.setorSugerido && (
+                          {item.setor ? (
                             <div className="mb-2 flex items-center gap-1.5 text-[10px] font-bold text-slate-700 bg-slate-100 border border-slate-300 px-2 py-0.5 rounded-md w-fit">
-                              <span className="w-1.5 h-1.5 rounded-full bg-amber-500"></span>
-                              <span>Sugerido: {item.sugestaoClassificacao.setorSugerido}</span>
+                              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
+                              <span>{item.setor}</span>
+                              {item.sugestaoClassificacao?.statusRevisao === StatusRevisaoClassificacao.CONFIRMADA && (
+                                <span className="text-[9px] text-emerald-700 font-medium"> ✓ Confirmado</span>
+                              )}
+                              {item.sugestaoClassificacao?.statusRevisao === StatusRevisaoClassificacao.ALTERADA && (
+                                <span className="text-[9px] text-slate-600 font-medium"> ⇄ Redefinido</span>
+                              )}
                             </div>
-                          )}
-                          {(item.sugestaoClassificacao?.statusRevisao === StatusRevisaoClassificacao.ENCAMINHADA_TRIAGEM_MANUAL || item.status_classificacao === StatusProcessamentoClassificacao.ABSTENCAO) && (
-                            <div className="mb-2 flex items-center gap-1.5 text-[10px] font-medium text-slate-600 bg-slate-100 border border-slate-200 px-2 py-0.5 rounded-md w-fit">
-                              <span>Triagem manual requerida</span>
-                            </div>
-                          )}
-                          {item.sugestaoClassificacao?.statusRevisao === StatusRevisaoClassificacao.CONFIRMADA && (
-                            <div className="mb-2 flex items-center gap-1.5 text-[10px] font-medium text-emerald-700 bg-emerald-50 border border-emerald-200/80 px-2 py-0.5 rounded-md w-fit">
-                              <span>✓ Encaminhamento confirmado</span>
-                            </div>
-                          )}
-                          {item.sugestaoClassificacao?.statusRevisao === StatusRevisaoClassificacao.ALTERADA && (
-                            <div className="mb-2 flex items-center gap-1.5 text-[10px] font-medium text-slate-700 bg-slate-50 border border-slate-200 px-2 py-0.5 rounded-md w-fit">
-                              <span>⇄ Setor redefinido</span>
-                            </div>
+                          ) : (
+                            <>
+                              {item.status_classificacao === StatusProcessamentoClassificacao.PENDENTE && (
+                                <div className="mb-2 flex items-center gap-1.5 text-[10px] font-medium text-amber-700 bg-amber-50 border border-amber-200/80 px-2 py-0.5 rounded-md w-fit">
+                                  <span className="w-1.5 h-1.5 rounded-full bg-amber-400"></span>
+                                  <span>Aguardando triagem</span>
+                                </div>
+                              )}
+                              {item.status_classificacao === StatusProcessamentoClassificacao.PROCESSANDO && (
+                                <div className="mb-2 flex items-center gap-1.5 text-[10px] font-medium text-blue-700 bg-blue-50 border border-blue-200/80 px-2 py-0.5 rounded-md w-fit">
+                                  <span className="w-1.5 h-1.5 rounded-full bg-blue-500 animate-pulse"></span>
+                                  <span>Triagem em andamento</span>
+                                </div>
+                              )}
+                              {item.status_classificacao !== StatusProcessamentoClassificacao.PENDENTE &&
+                               item.status_classificacao !== StatusProcessamentoClassificacao.PROCESSANDO &&
+                               item.sugestaoClassificacao?.statusRevisao === StatusRevisaoClassificacao.AGUARDANDO_REVISAO &&
+                               item.sugestaoClassificacao.setorSugerido && (
+                                <div className="mb-2 flex items-center gap-1.5 text-[10px] font-bold text-slate-700 bg-slate-100 border border-slate-300 px-2 py-0.5 rounded-md w-fit">
+                                  <span className="w-1.5 h-1.5 rounded-full bg-amber-500"></span>
+                                  <span>Sugerido: {item.sugestaoClassificacao.setorSugerido}</span>
+                                </div>
+                              )}
+                              {(item.sugestaoClassificacao?.statusRevisao === StatusRevisaoClassificacao.ENCAMINHADA_TRIAGEM_MANUAL ||
+                                item.status_classificacao === StatusProcessamentoClassificacao.ABSTENCAO) && (
+                                <div className="mb-2 flex items-center gap-1.5 text-[10px] font-medium text-slate-600 bg-slate-100 border border-slate-200 px-2 py-0.5 rounded-md w-fit">
+                                  <span className="w-1.5 h-1.5 rounded-full bg-amber-500"></span>
+                                  <span>Triagem manual requerida</span>
+                                </div>
+                              )}
+                            </>
                           )}
                         </>
                       )}
@@ -707,9 +775,9 @@ export const Demandas_gestor: React.FC = () => {
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                     <div className="border border-slate-200 rounded-xl p-4 space-y-2.5 text-xs">
                       <h3 className="font-extrabold text-slate-900 border-b border-slate-100 pb-2">Informações gerais</h3>
-                      <div className="flex justify-between py-0.5">
+                      <div className="flex justify-between py-0.5 items-center">
                         <span className="text-slate-500 font-medium">Setor responsável</span>
-                        <span className="font-bold text-slate-900">{selecionada.setor ?? 'Não definido'}</span>
+                        {renderTextoSetorResponsavel(selecionada)}
                       </div>
                       <div className="flex justify-between py-0.5 items-center">
                         <span className="text-slate-500 font-medium">Situação atual</span>

@@ -412,11 +412,18 @@ export default function HomeDemandas() {
                 </span>
               </div>
 
-              {selectedDemanda.setor && (
+              {selectedDemanda.setor ? (
                 <div className="flex items-center justify-between bg-emerald-50/50 p-3 rounded-xl border border-emerald-100">
                   <span className="text-[12px] font-bold text-[#0B2341]">Setor Responsável:</span>
                   <span className="text-[12px] font-bold text-[#288C4E]">
                     {selectedDemanda.setor}
+                  </span>
+                </div>
+              ) : (
+                <div className="flex items-center justify-between bg-slate-50 p-3 rounded-xl border border-slate-100">
+                  <span className="text-[12px] font-bold text-[#0B2341]">Setor Responsável:</span>
+                  <span className="text-[12px] font-medium text-slate-500 italic">
+                    Aguardando triagem
                   </span>
                 </div>
               )}

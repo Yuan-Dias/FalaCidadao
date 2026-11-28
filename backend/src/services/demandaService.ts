@@ -11,7 +11,6 @@ import {
 import type { Demanda } from '../models/demandaModel.js';
 import { DemandaStatus, StatusProcessamentoClassificacao } from '@falacidadao/shared';
 import { obterProximoProtocolo } from './protocoloService.js';
-import { sugerirSetor } from "./sugestaoSetorService.js";
 import { gerarCpfHash, normalizarCpf } from '../utils/cpfHash.js';
 import { cifrarCpf } from '../utils/cpfCifra.js';
 import { extrairReferenciaEstavel } from './storageService.js';
@@ -30,7 +29,6 @@ export const registrarDemanda = async (
     uploadToken?: string | null
 ): Promise<{ protocolo: string; demanda: Demanda }> => {
     const protocolo = await obterProximoProtocolo();
-    const setorSugerido = sugerirSetor(descricao);
     const cpfLimpo = normalizarCpf(cpf);
     const cpfHash = gerarCpfHash(cpfLimpo);
     const cpfCifrado = cifrarCpf(cpfLimpo);
@@ -61,7 +59,7 @@ export const registrarDemanda = async (
         latitude: latNormalizada,
         longitude: lonNormalizada,
         accuracy: accNormalizada,
-        setor: setorSugerido,
+        setor: null,
         status: DemandaStatus.PENDENTE,
         status_classificacao: StatusProcessamentoClassificacao.PENDENTE,
         data_criacao: dataAtual,

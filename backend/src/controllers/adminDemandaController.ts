@@ -8,6 +8,7 @@ import {
 import logger from '../utils/logger.js';
 import { AppError } from '../utils/AppError.js';
 import { normalizarStatus } from '../utils/statusDemanda.js';
+import { SETORES_MUNICIPAIS } from '@falacidadao/shared';
 
 export const listarDemandas = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
@@ -23,6 +24,8 @@ export const listarDemandas = async (req: Request, res: Response, next: NextFunc
 
         if (user.tipo !== 'gestor') {
             filtros.setor = user.setor;
+        } else if (setorQuery === 'SEM_SETOR' || setorQuery === 'sem_setor') {
+            filtros.setor = null;
         } else if (typeof setorQuery === 'string' && setorQuery !== 'Todos' && setorQuery.trim() !== '') {
             filtros.setor = setorQuery.trim();
         }
@@ -99,8 +102,8 @@ export const editarDemanda = async (req: Request, res: Response, next: NextFunct
         if (status !== undefined && !statusCanonico) {
             throw new AppError('Status inválido.', 400);
         }
-        // shortcut: aceita qualquer setor não vazio; validar contra a lista da triagem quando o Yuan concluir a correção dela.
-        if (setor !== undefined && (typeof setor !== 'string' || !setor.trim())) {
+        // Valida contra o catálogo oficial dos 15 setores municipais
+        if (setor !== undefined && (typeof setor !== 'string' || !setor.trim() || !SETORES_MUNICIPAIS.includes(setor.trim() as any))) {
             throw new AppError('Setor inválido.', 400);
         }
 

@@ -1,14 +1,21 @@
-import { useState, useRef } from 'react';
+import { useState, useRef, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { cpfValido, formataCpf } from '../utils/cpf.js';
 import { demandaService } from '../services/demandaService.js';
 import { uploadService } from '../services/uploadService.js';
 import { toastService } from '../services/toast.js';
 import { SeletorLocalizacao, type LocalizacaoConfirmada } from '../components/SeletorLocalizacao.js';
+import { CameraWebcam } from '../components/CameraWebcam.js';
+
+const classeBotaoFoto =
+  'w-full h-[76px] border-2 border-dashed border-slate-200 bg-slate-50 hover:bg-slate-100/70 rounded-xl flex flex-col items-center justify-center gap-1 text-slate-700 active:bg-slate-100 transition-colors cursor-pointer focus:outline-none focus:ring-2 focus:ring-[#288C4E] focus:ring-offset-1';
 
 export default function RegistrarDemanda() {
   const navigate = useNavigate();
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const cameraInputRef = useRef<HTMLInputElement>(null);
+  const [webcamAberta, setWebcamAberta] = useState(false);
+  const fecharWebcam = useCallback(() => setWebcamAberta(false), []);
 
   const [cpf, setCpf] = useState(() => {
     const salvo = demandaService.getCpfArmazenado();
@@ -54,22 +61,16 @@ export default function RegistrarDemanda() {
   /**
    * Seleção e upload de foto (independente de localização).
    */
-  const handleSelecionarFoto = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const files = e.target.files;
-    if (!files || files.length === 0) return;
-
-    const file = files[0];
-    if (!file) return;
-
+  const processarFoto = async (file: File) => {
     try {
       uploadService.validarArquivo(file);
-    } catch (err: any) {
-      toastService.warning(err.message || 'Arquivo inválido.');
-      if (fileInputRef.current) fileInputRef.current.value = '';
+    } catch (err) {
+      toastService.warning(err instanceof Error ? err.message : 'Arquivo inválido.');
       return;
     }
 
     // Cria preview local imediato
+    if (fotoPreview) URL.revokeObjectURL(fotoPreview);
     const objectUrl = URL.createObjectURL(file);
     setFotoPreview(objectUrl);
     setNomeArquivoFoto(file.name);
@@ -81,15 +82,28 @@ export default function RegistrarDemanda() {
       setUploadToken(resultadoUpload.uploadToken);
       toastService.success('Foto enviada com sucesso!');
     } catch {
+      URL.revokeObjectURL(objectUrl); // libera a prévia da foto que falhou
       toastService.error('Falha ao enviar foto. Tente novamente ou envie sem anexo.');
       setFotoUrl(null);
       setUploadToken(null);
       setFotoPreview(null);
       setNomeArquivoFoto(null);
-      if (fileInputRef.current) fileInputRef.current.value = '';
     } finally {
       setEnviandoFoto(false);
     }
+  };
+
+  // Usado pelos dois inputs: galeria e câmera do celular.
+  const handleSelecionarFoto = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = ''; // permite escolher o mesmo arquivo de novo depois de remover
+    if (file) void processarFoto(file);
+  };
+
+  // Celular (tela de toque) abre a câmera nativa; computador abre a janela da webcam.
+  const abrirCamera = () => {
+    if (window.matchMedia('(pointer: coarse)').matches) cameraInputRef.current?.click();
+    else setWebcamAberta(true);
   };
 
   const handleRemoverFoto = () => {
@@ -100,9 +114,6 @@ export default function RegistrarDemanda() {
     setUploadToken(null);
     setFotoPreview(null);
     setNomeArquivoFoto(null);
-    if (fileInputRef.current) {
-      fileInputRef.current.value = '';
-    }
   };
 
   const handleEnviar = async (e: React.FormEvent) => {
@@ -264,13 +275,30 @@ export default function RegistrarDemanda() {
               <span className="text-[11px] font-medium text-gray-400">Opcional</span>
             </div>
 
-            <input 
+            <input
               type="file"
               ref={fileInputRef}
-              accept="image/*"
+              accept="image/jpeg,image/png,image/webp"
               onChange={handleSelecionarFoto}
               className="hidden"
             />
+            <input
+              type="file"
+              ref={cameraInputRef}
+              accept="image/*"
+              capture="environment"
+              onChange={handleSelecionarFoto}
+              className="hidden"
+            />
+            {webcamAberta && (
+              <CameraWebcam
+                onFechar={fecharWebcam}
+                onCapturar={(arquivo) => {
+                  setWebcamAberta(false);
+                  void processarFoto(arquivo);
+                }}
+              />
+            )}
 
             {fotoPreview ? (
               <div className="w-full bg-slate-50 border border-slate-200 rounded-xl p-3 flex items-center justify-between gap-3">
@@ -313,11 +341,13 @@ export default function RegistrarDemanda() {
                 </button>
               </div>
             ) : (
-              <button 
-                type="button" 
-                onClick={() => fileInputRef.current?.click()}
+              <div className="flex flex-col gap-1.5">
+              <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={abrirCamera}
                 disabled={enviando}
-                className="w-full h-[85px] border-2 border-dashed border-slate-200 bg-slate-50 hover:bg-slate-100/70 rounded-xl flex flex-col items-center justify-center gap-1.5 text-slate-700 active:bg-slate-100 transition-colors cursor-pointer focus:outline-none focus:ring-2 focus:ring-[#288C4E] focus:ring-offset-1"
+                className={classeBotaoFoto}
               >
                 <div className="w-9 h-9 rounded-full bg-slate-200 text-slate-600 flex items-center justify-center">
                   <svg className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
@@ -325,11 +355,24 @@ export default function RegistrarDemanda() {
                     <path strokeLinecap="round" strokeLinejoin="round" d="M16.5 12.75a4.5 4.5 0 11-9 0 4.5 4.5 0 019 0zM18.75 10.5h.008v.008h-.008V10.5z" />
                   </svg>
                 </div>
-                <div className="flex flex-col items-center">
-                  <span className="text-[13px] font-bold text-[#0B2341]">Tirar foto / Anexar</span>
-                  <span className="text-[11px] text-gray-400">Ajude a equipe visualizando o problema</span>
-                </div>
+                <span className="text-[13px] font-bold text-[#0B2341]">Tirar foto</span>
               </button>
+              <button
+                type="button"
+                onClick={() => fileInputRef.current?.click()}
+                disabled={enviando}
+                className={classeBotaoFoto}
+              >
+                <div className="w-9 h-9 rounded-full bg-slate-200 text-slate-600 flex items-center justify-center">
+                  <svg className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M2.25 15.75l5.159-5.159a2.25 2.25 0 013.182 0l5.159 5.159m-1.5-1.5l1.409-1.409a2.25 2.25 0 013.182 0l2.909 2.909M3.75 21h16.5A1.5 1.5 0 0021.75 19.5V4.5A1.5 1.5 0 0020.25 3H3.75A1.5 1.5 0 002.25 4.5v15A1.5 1.5 0 003.75 21zM14.25 8.25h.008v.008h-.008V8.25z" />
+                  </svg>
+                </div>
+                <span className="text-[13px] font-bold text-[#0B2341]">Escolher da galeria</span>
+              </button>
+              </div>
+              <span className="text-[11px] text-gray-400 text-center">Ajude a equipe visualizando o problema</span>
+              </div>
             )}
           </div>
 

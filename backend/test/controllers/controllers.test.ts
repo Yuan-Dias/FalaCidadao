@@ -286,6 +286,52 @@ describe('Controllers & Middlewares - Contratos de Validação e Segurança', ()
                 globalThis.fetch = originalFetch;
             }
         });
+
+        // Chama recuperarSenha com um fetch simulado e devolve o erro (ou null) e o corpo enviado ao Firebase.
+        const recuperarComFirebase = async (email: string, respostaFirebase: object) => {
+            const originalFetch = globalThis.fetch;
+            let corpoEnviado: any = null;
+            globalThis.fetch = (async (_url: string, init: RequestInit) => {
+                corpoEnviado = JSON.parse(String(init.body));
+                return { json: async () => respostaFirebase };
+            }) as any;
+            try {
+                const res = createMockRes();
+                let erroCapturado: any = null;
+                await recuperarSenha({ body: { email } } as Request, res, (err) => { erroCapturado = err; });
+                return { erroCapturado, corpoEnviado, res };
+            } finally {
+                globalThis.fetch = originalFetch;
+            }
+        };
+
+        it('recuperarSenha com erro desconhecido do Firebase deve retornar 502, não sucesso falso', async () => {
+            const { erroCapturado, res } = await recuperarComFirebase('gestor@prefeitura.ba.gov.br', { error: { message: 'OPERATION_NOT_ALLOWED' } });
+            assert.ok(erroCapturado instanceof AppError);
+            assert.strictEqual(erroCapturado.statusCode, 502);
+            assert.strictEqual(res.getJson(), null); // nada de "enviado" para a tela
+        });
+
+        it('recuperarSenha com INVALID_EMAIL do Firebase deve retornar 400', async () => {
+            const { erroCapturado } = await recuperarComFirebase('gestor@prefeitura.ba.gov.br', { error: { message: 'INVALID_EMAIL' } });
+            assert.ok(erroCapturado instanceof AppError);
+            assert.strictEqual(erroCapturado.statusCode, 400);
+        });
+
+        it('recuperarSenha deve rejeitar formatos quebrados sem chamar o Firebase', async () => {
+            for (const email of ['a@', 'a@@b.com', '@b.com', 'a b@c.com']) {
+                const { erroCapturado, corpoEnviado } = await recuperarComFirebase(email, {});
+                assert.strictEqual(erroCapturado?.statusCode, 400, email);
+                assert.strictEqual(corpoEnviado, null, email);
+            }
+        });
+
+        it('recuperarSenha deve enviar o e-mail sem espaços e em minúsculas', async () => {
+            const { erroCapturado, corpoEnviado } = await recuperarComFirebase('  Admin@Prefeitura.GOV.br ', { email: 'admin@prefeitura.gov.br' });
+            assert.strictEqual(erroCapturado, null);
+            assert.strictEqual(corpoEnviado.email, 'admin@prefeitura.gov.br');
+            assert.strictEqual(corpoEnviado.requestType, 'PASSWORD_RESET');
+        });
     });
 
     describe('adminDemandaController', () => {

@@ -67,10 +67,14 @@ export const renovarSessao = async (
     }
 };
 
+// Formato mínimo: algo@algo.algo, sem espaços.
+const EMAIL_VALIDO = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
 export const recuperarSenha = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
-        const { email } = req.body ?? {};
-        if (!email || typeof email !== 'string' || !email.includes('@')) {
+        const emailBruto = req.body?.email;
+        const email = typeof emailBruto === 'string' ? emailBruto.trim().toLowerCase() : '';
+        if (!EMAIL_VALIDO.test(email)) {
             throw new AppError('E-mail válido é obrigatório.', 400);
         }
 
@@ -84,22 +88,24 @@ export const recuperarSenha = async (req: Request, res: Response, next: NextFunc
             `${authBaseUrl}/v1/accounts:sendOobCode?key=${apiKey}`,
             {
                 method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ requestType: 'PASSWORD_RESET', email })
+                headers: { 'Content-Type': 'application/json', 'X-Firebase-Locale': 'pt-BR' },
+                body: JSON.stringify({ requestType: 'PASSWORD_RESET', email }),
+                signal: AbortSignal.timeout(10_000),
             }
         );
 
         const data = await response.json();
-        // Mitigação contra enumeração de usuários (OWASP):
-        // Mesmo que a conta não exista, retorna 200 com mensagem genérica para não revelar existência de e-mails.
-        if (data.error) {
-            if (data.error.message === 'EMAIL_NOT_FOUND') {
-                // Anti-enumeração de e-mails
-            } else if (data.error.message === 'TOO_MANY_ATTEMPTS_TRY_LATER') {
-                throw new AppError('Muitas tentativas de recuperação. Tente novamente mais tarde.', 429);
-            } else {
-                logger.warn(`Aviso na recuperação de senha: ${data.error.message}`);
-            }
+        const erroFirebase = String(data.error?.message ?? '');
+        if (erroFirebase.startsWith('TOO_MANY_ATTEMPTS')) {
+            throw new AppError('Muitas tentativas de recuperação. Tente novamente mais tarde.', 429);
+        }
+        if (erroFirebase.startsWith('INVALID_EMAIL')) {
+            throw new AppError('E-mail válido é obrigatório.', 400);
+        }
+        // EMAIL_NOT_FOUND continua como sucesso genérico (anti-enumeração). Qualquer outro erro é falha real.
+        if (erroFirebase && erroFirebase !== 'EMAIL_NOT_FOUND') {
+            logger.error(`Falha ao solicitar redefinição de senha no Firebase: ${erroFirebase}`);
+            throw new AppError('Não foi possível enviar a solicitação. Tente novamente mais tarde.', 502);
         }
 
         res.status(200).json({
@@ -107,7 +113,6 @@ export const recuperarSenha = async (req: Request, res: Response, next: NextFunc
             mensagem: 'Se o e-mail estiver cadastrado, as instruções para redefinição de senha foram enviadas.'
         });
     } catch (error) {
-        logger.error('Erro na recuperação de senha:', error);
         next(error);
     }
 };

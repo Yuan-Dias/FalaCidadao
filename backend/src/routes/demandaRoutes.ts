@@ -52,6 +52,10 @@ const deprecationMiddleware = (req: Request, res: Response, next: NextFunction):
  *               origem_endereco:
  *                 type: string
  *                 enum: [manual, geocodificacao]
+ *               bairro:
+ *                 type: string
+ *                 maxLength: 80
+ *                 description: Bairro vindo da geocodificação (opcional)
  *               fotoUrl:
  *                 type: string
  *               latitude:

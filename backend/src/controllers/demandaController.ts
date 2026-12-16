@@ -57,9 +57,18 @@ const obterCpfDaRequisicao = async (req: Request): Promise<string> => {
     throw new AppError('CPF ou UUID são obrigatórios.', 400, ERROS.E_CPF_OBRIGATORIO.codigo);
 };
 
+/** Bairro opcional: texto, espaços juntados, no máximo 80 caracteres; vazio vira null. */
+export const tratarBairro = (bairro: unknown): string | null => {
+    if (bairro === undefined || bairro === null) return null;
+    if (typeof bairro !== 'string') {
+        throw new AppError('Bairro deve ser um texto.', 400, 'E_REQUISICAO_INVALIDA');
+    }
+    return bairro.replace(/\s+/g, ' ').trim().slice(0, 80) || null;
+};
+
 export const criarDemanda = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
-        const { cpf, descricao, endereco, latitude, longitude, accuracy, origem_endereco, fotoUrl, uploadToken } = req.body;
+        const { cpf, descricao, endereco, bairro, latitude, longitude, accuracy, origem_endereco, fotoUrl, uploadToken } = req.body;
 
         if (!cpf || !descricao) {
             throw new AppError('CPF e Descrição são obrigatórios.', 400, 'E_CPF_OBRIGATORIO');
@@ -108,6 +117,8 @@ export const criarDemanda = async (req: Request, res: Response, next: NextFuncti
             enderecoTratado = limpo.length > 0 ? limpo : null;
         }
 
+        const bairroTratado = tratarBairro(bairro);
+
         // Validação de origem do endereço
         let origemTratada: 'manual' | 'geocodificacao' | null = null;
         if (enderecoTratado) {
@@ -127,7 +138,8 @@ export const criarDemanda = async (req: Request, res: Response, next: NextFuncti
             lonNum,
             accNum,
             origemTratada,
-            uploadToken ?? null
+            uploadToken ?? null,
+            bairroTratado
         );
 
         const dadosRetorno = await formatarDemandaParaCidadao(resultado.demanda, cpf);

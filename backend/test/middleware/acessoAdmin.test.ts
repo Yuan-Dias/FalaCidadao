@@ -2,7 +2,8 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert';
 import { montarUsuarioAdmin } from '../../src/middleware/authMiddleware.js';
 import { podeAcessarSetor } from '../../src/services/adminDemandaService.js';
-import { contarPorSetor } from '../../src/controllers/adminController.js';
+import { contarPor, contarPorSetor } from '../../src/controllers/adminController.js';
+import { normalizarStatus } from '../../src/utils/statusDemanda.js';
 
 describe('montarUsuarioAdmin (na dúvida, nega)', () => {
     const montar = (dados: Record<string, unknown>) => montarUsuarioAdmin('uid-1', 'a@x.gov.br', dados);
@@ -74,5 +75,29 @@ describe('contarPorSetor (gráfico "Demandas por setor")', () => {
     });
     it('lista vazia → objeto vazio', () => {
         assert.deepStrictEqual(contarPorSetor([]), {});
+    });
+});
+
+describe('contarPor (gráficos por bairro e contagem por status com filtro de bairro)', () => {
+    it('agrupa vazio com o rótulo dado', () => {
+        assert.deepStrictEqual(contarPor(['URBIS II', null, 'Centro', 'URBIS II', undefined], 'Não informado'), {
+            'URBIS II': 2,
+            Centro: 1,
+            'Não informado': 2,
+        });
+    });
+    it('nome de bairro igual a propriedade interna do objeto não estraga a contagem', () => {
+        const r = contarPor(['constructor', 'toString', 'constructor', 'hasOwnProperty'], 'Não informado');
+        assert.deepStrictEqual(r, { constructor: 2, toString: 1, hasOwnProperty: 1 });
+        assert.strictEqual(typeof r.constructor, 'number');
+    });
+    it('conta status antigos e novos juntos, como o dashboard faz com filtro de bairro', () => {
+        const status = ['Pendente', 'PENDENTE', 'Em andamento', 'EM_ANDAMENTO', 'Resolvida', 'CONCLUIDA', 'xyz'];
+        assert.deepStrictEqual(contarPor(status.map((s) => normalizarStatus(s)), 'OUTRO'), {
+            PENDENTE: 2,
+            EM_ANDAMENTO: 2,
+            CONCLUIDA: 2,
+            OUTRO: 1,
+        });
     });
 });

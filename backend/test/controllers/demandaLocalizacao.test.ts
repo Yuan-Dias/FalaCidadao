@@ -1,7 +1,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert';
 import type { Request, Response, NextFunction } from 'express';
-import { criarDemanda, sanitizarDemandaParaCidadao } from '../../src/controllers/demandaController.js';
+import { criarDemanda, sanitizarDemandaParaCidadao, tratarBairro } from '../../src/controllers/demandaController.js';
 import { AppError } from '../../src/utils/AppError.js';
 import type { Demanda } from '../../src/models/demandaModel.js';
 
@@ -192,5 +192,25 @@ describe('Controle de Localização e Endereço de Demandas (Backend)', () => {
             assert.strictEqual(sanitizada.longitude, null);
             assert.strictEqual(sanitizada.accuracy, null);
         });
+    });
+});
+
+describe('tratarBairro (bairro da demanda)', () => {
+    it('apara, junta espaços e limita a 80 caracteres', () => {
+        assert.strictEqual(tratarBairro('  URBIS   II '), 'URBIS II');
+        assert.strictEqual(tratarBairro('x'.repeat(100))?.length, 80);
+    });
+    it('ausente ou vazio vira null', () => {
+        assert.strictEqual(tratarBairro(undefined), null);
+        assert.strictEqual(tratarBairro(null), null);
+        assert.strictEqual(tratarBairro('   '), null);
+    });
+    it('criarDemanda recusa bairro que não é texto, antes de gravar', async () => {
+        const req = { body: { cpf: '529.982.247-25', descricao: 'Poste apagado', bairro: 123 } } as Request;
+        let erroCapturado: any = null;
+        await criarDemanda(req, createMockRes(), (err) => { erroCapturado = err; });
+        assert.ok(erroCapturado instanceof AppError);
+        assert.strictEqual(erroCapturado.statusCode, 400);
+        assert.strictEqual(erroCapturado.codigo, 'E_REQUISICAO_INVALIDA');
     });
 });

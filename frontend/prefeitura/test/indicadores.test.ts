@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert';
-import { periodoAnterior, variacao, porcento } from '../src/utils/indicadores';
+import { periodoAnterior, variacao, porcento, paramsPeriodo, bairrosDoDashboard, barrasPorBairro, type Dashboard } from '../src/utils/indicadores';
 
 describe('periodoAnterior', () => {
   it('mês de 31 dias compara com os 31 dias anteriores', () => {
@@ -41,5 +41,26 @@ describe('porcento', () => {
   it('arredonda e evita divisão por zero', () => {
     assert.strictEqual(porcento(1, 3), 33);
     assert.strictEqual(porcento(3, 0), 0);
+  });
+});
+
+describe('filtro e gráfico por bairro', () => {
+  it('paramsPeriodo leva o bairro só quando informado (chamada antiga, com 3 argumentos, continua igual)', () => {
+    assert.strictEqual(paramsPeriodo('Saúde', '', '').toString(), 'setor=Sa%C3%BAde');
+    assert.strictEqual(paramsPeriodo('', '', '', 'URBIS II').toString(), 'bairro=URBIS+II');
+  });
+
+  it('bairrosDoDashboard tira "Não informado", ordena e aceita API antiga sem porBairro', () => {
+    const d = { porBairro: { 'URBIS II': 3, 'Não informado': 9, Centro: 1 } } as unknown as Dashboard;
+    assert.deepStrictEqual(bairrosDoDashboard(d), ['Centro', 'URBIS II']);
+    assert.deepStrictEqual(bairrosDoDashboard({} as Dashboard), []);
+    assert.deepStrictEqual(bairrosDoDashboard(null), []);
+  });
+
+  it('barrasPorBairro ordena do maior para o menor e junta o resto em "Outros bairros"', () => {
+    const barras = barrasPorBairro({ A: 1, B: 5, C: 3, D: 2 }, 2);
+    assert.deepStrictEqual(barras.map((b) => [b.rotulo, b.valor]), [['B', 5], ['C', 3], ['Outros bairros', 3]]);
+    assert.strictEqual(barrasPorBairro(undefined).length, 0);
+    assert.strictEqual(barrasPorBairro({ A: 1, B: 2 }).length, 2, 'sem limite mostra todos');
   });
 });

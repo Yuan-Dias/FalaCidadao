@@ -13,6 +13,7 @@ import { SETORES_MUNICIPAIS } from '../../../../shared/contracts/setores';
 import { CardSugestaoClassificador } from '../components/CardSugestaoClassificador';
 import { MapaDemandasGestor } from '../components/demandas/MapaDemandasGestor';
 import { calcularMetricasLocalizacao } from '../utils/geometriaDemandas';
+import { bairrosDoDashboard } from '../utils/indicadores';
 
 // Formato devolvido por GET /api/admin/demandas (sem CPF).
 interface Demanda {
@@ -21,6 +22,7 @@ interface Demanda {
   descricao: string;
   endereco: string | null;
   origem_endereco?: 'manual' | 'geocodificacao' | null;
+  bairro?: string | null;
   fotoUrl: string | null;
   latitude: number | null;
   longitude: number | null;
@@ -60,6 +62,8 @@ export const Demandas_gestor: React.FC = () => {
   const [busca, setBusca] = useState('');
   const [statusFiltro, setStatusFiltro] = useState('');
   const [setorFiltro, setSetorFiltro] = useState('');
+  const [bairroFiltro, setBairroFiltro] = useState('');
+  const [bairrosDisponiveis, setBairrosDisponiveis] = useState<string[]>([]);
   const [dataInicio, setDataInicio] = useState('');
   const [dataFim, setDataFim] = useState('');
   const [ordenacao, setOrdenacao] = useState<'mais_recentes' | 'mais_antigos'>('mais_recentes');
@@ -102,6 +106,7 @@ export const Demandas_gestor: React.FC = () => {
       const q = new URLSearchParams({ limite: '20' });
       if (statusFiltro) q.set('status', statusFiltro);
       if (perfil.tipo === 'gestor' && setorFiltro) q.set('setor', setorFiltro);
+      if (bairroFiltro) q.set('bairro', bairroFiltro);
       // Sem "Z": a data vale no horário local de quem usa; toISOString converte para UTC (formato do banco).
       if (dataInicio) q.set('dataInicio', new Date(`${dataInicio}T00:00:00`).toISOString());
       if (dataFim) q.set('dataFim', new Date(`${dataFim}T23:59:59.999`).toISOString());
@@ -128,7 +133,15 @@ export const Demandas_gestor: React.FC = () => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     carregar();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [statusFiltro, setorFiltro, dataInicio, dataFim]);
+  }, [statusFiltro, setorFiltro, bairroFiltro, dataInicio, dataFim]);
+
+  // Opções do filtro de bairro: bairros com demanda (para a secretaria, só os do setor dela).
+  useEffect(() => {
+    apiFetch('/api/admin/dashboard')
+      .then((r) => (r.ok ? r.json() : null))
+      .then((c) => setBairrosDisponiveis(bairrosDoDashboard(c?.dados ?? null)))
+      .catch(() => setBairrosDisponiveis([]));
+  }, []);
 
   useEffect(() => {
     const id = abrirId.current;
@@ -430,6 +443,20 @@ export const Demandas_gestor: React.FC = () => {
                       </select>
                     </div>
                   )}
+
+                  <div>
+                    <label htmlFor="filtro-bairro" className="block text-slate-700 font-bold mb-1">Bairro</label>
+                    <select id="filtro-bairro"
+                      value={bairroFiltro}
+                      onChange={(e) => setBairroFiltro(e.target.value)}
+                      className="w-full bg-slate-50 border border-slate-300 rounded-lg p-2 text-slate-800 outline-none font-medium"
+                    >
+                      <option value="">Todos</option>
+                      {bairrosDisponiveis.map((b) => (
+                        <option key={b} value={b}>{b}</option>
+                      ))}
+                    </select>
+                  </div>
                 </div>
 
                 <div className="grid grid-cols-2 gap-3">

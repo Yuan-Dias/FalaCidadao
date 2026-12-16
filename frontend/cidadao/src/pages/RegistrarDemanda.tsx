@@ -144,6 +144,7 @@ export default function RegistrarDemanda() {
         descricao: descricao.trim(),
         endereco: localizacao?.endereco ?? null,
         origem_endereco: localizacao?.origem_endereco ?? null,
+        bairro: localizacao?.bairro ?? null,
         fotoUrl: fotoUrl ?? null,
         uploadToken: uploadToken ?? null,
         latitude: localizacao?.latitude ?? null,

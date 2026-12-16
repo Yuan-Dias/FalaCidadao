@@ -11,6 +11,7 @@ export interface CriarDemandaPayload {
   longitude?: number | null;
   accuracy?: number | null;
   origem_endereco?: 'manual' | 'geocodificacao' | null;
+  bairro?: string | null;
 }
 
 export interface DemandaCriadaResponse {
@@ -107,6 +108,7 @@ export const demandaService = {
       longitude: payload.longitude ?? null,
       accuracy: payload.accuracy ?? null,
       origem_endereco: enderecoNormalizado ? (payload.origem_endereco ?? 'manual') : null,
+      bairro: payload.bairro ?? null,
     }, {
       headers: {
         'Idempotency-Key': idempotencyKey,

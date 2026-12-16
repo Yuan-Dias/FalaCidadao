@@ -154,10 +154,12 @@ describe('demandaService (Frontend Cidadão)', () => {
           latitude: -16.3721,
           longitude: -39.5756,
           accuracy: 8.2,
+          bairro: 'URBIS II',
         });
 
         assert.strictEqual(payloadEnviado.origem_endereco, 'geocodificacao');
         assert.strictEqual(payloadEnviado.accuracy, 8.2);
+        assert.strictEqual(payloadEnviado.bairro, 'URBIS II');
       } finally {
         api.post = originalPost;
       }

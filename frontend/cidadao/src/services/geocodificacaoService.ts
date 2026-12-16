@@ -16,10 +16,16 @@ export interface SugestaoEndereco {
   textoCompleto: string;
   latitude: number;
   longitude: number;
+  bairro: string; // vazio quando o mapa não informa
+}
+
+export interface EnderecoReverso {
+  endereco: string;
+  bairro: string | null;
 }
 
 interface CacheEntry {
-  endereco: string | null;
+  resultado: EnderecoReverso | null;
   timestamp: number;
 }
 
@@ -34,6 +40,38 @@ const CACHE_TTL_MS = 5 * 60 * 1000; // 5 minutos
 
 let controladorReversoAtivo: AbortController | null = null;
 let controladorBuscaAtivo: AbortController | null = null;
+
+// Retângulo do município de Eunápolis (minLon,minLat,maxLon,maxLat), do boundingbox do Nominatim.
+const BBOX_EUNAPOLIS = '-39.8646,-16.5479,-39.3824,-16.0768';
+const LIMITE_SUGESTOES = 6;
+
+// Tira "casa 19", "nº 19", "lote 3" etc. da busca e guarda à parte, para não confundir o buscador.
+// "n" sozinho e "no" ficam de fora para não estragar "Rua N" nem frases como "buraco no".
+const RE_COMPLEMENTO = /[,\s]*\b(?:casa|n[º°]|n\.|n[uú]mero|num|nr|lote|lt|quadra|qd|apto?|apartamento|bloco|bl)\.?\s*(\d+[a-z]?)\b/gi;
+// "caminho 9" também é buscado como "caminho 09": no mapa existem os dois formatos.
+// Não vale para datas ("Rua 1 de Maio", "Av. 7 de Setembro").
+const RE_VIA_NUMERO = /\b(caminho|rua|travessa|beco|avenida|av\.?|alameda|vila)\s+(\d)\b(?!\s+de\b)/gi;
+const SO_TIPO_DE_VIA = /^(caminho|rua|travessa|beco|avenida|av\.?|alameda|vila)$/i;
+
+export function normalizarConsulta(termo: string): { variantes: string[]; complemento: string } {
+  const complementos: string[] = [];
+  const limpa = termo
+    .replace(RE_COMPLEMENTO, (trecho) => {
+      complementos.push(trecho.replace(/^[,\s]+/, '').trim());
+      return ' ';
+    })
+    .replace(/\s+/g, ' ')
+    .replace(/[\s,]+$/, '')
+    .trim();
+  // "Rua Quadra 10" não pode virar só "Rua": aí a "quadra" é o nome da via.
+  const soVia = SO_TIPO_DE_VIA.test(limpa);
+  const busca = soVia ? termo.trim() : limpa;
+  const comZero = busca.replace(RE_VIA_NUMERO, '$1 0$2');
+  return {
+    variantes: comZero !== busca ? [comZero, busca] : [busca],
+    complemento: soVia ? '' : complementos.join(', '),
+  };
+}
 
 export const geocodificacaoService = {
   /**
@@ -78,33 +116,38 @@ export const geocodificacaoService = {
     }
 
     try {
-      // Photon API com viés geográfico para a região de Eunápolis/Porto Seguro (Extremo Sul da Bahia)
-      const url = `https://photon.komoot.io/api/?q=${encodeURIComponent(
-        termoLimpo
-      )}&limit=5&lat=-16.3721&lon=-39.5756`;
+      const { variantes } = normalizarConsulta(termoLimpo);
+      if (!variantes[0] || variantes[0].length < 3) {
+        clearTimeout(timeoutId);
+        return [];
+      }
 
-      const resposta = await fetch(url, {
-        headers: {
-          Accept: 'application/json',
-        },
-        signal: activeController.signal,
-      });
+      // Photon restrito ao município de Eunápolis; uma consulta por variante (com e sem zero), em paralelo.
+      const respostas = await Promise.allSettled(
+        variantes.map((q) =>
+          fetch(
+            `https://photon.komoot.io/api/?q=${encodeURIComponent(q)}&limit=5&lat=-16.3721&lon=-39.5756&bbox=${BBOX_EUNAPOLIS}`,
+            { headers: { Accept: 'application/json' }, signal: activeController.signal }
+          )
+        )
+      );
 
       clearTimeout(timeoutId);
 
-      if (!resposta.ok) {
+      // Uma consulta que falha (ex.: 429) não esconde a outra; vazio só se as duas falharem.
+      const respostasOk = respostas.flatMap((r) => (r.status === 'fulfilled' && r.value.ok ? [r.value] : []));
+      if (respostasOk.length === 0) {
         return [];
       }
 
-      const geojson = await resposta.json();
-      if (!geojson || !Array.isArray(geojson.features)) {
-        return [];
-      }
+      const geojsons = await Promise.all(respostasOk.map((r) => r.json().catch(() => null)));
+      const features = geojsons.flatMap((g) => (g && Array.isArray(g.features) ? g.features : []));
 
       const sugestoes: SugestaoEndereco[] = [];
+      const vistos = new Set<string>();
 
-      for (let i = 0; i < geojson.features.length; i++) {
-        const feature = geojson.features[i];
+      for (let i = 0; i < features.length && sugestoes.length < LIMITE_SUGESTOES; i++) {
+        const feature = features[i];
         const coords = feature?.geometry?.coordinates;
 
         // GeoJSON segue [longitude, latitude]
@@ -132,9 +175,16 @@ export const geocodificacaoService = {
           ? `${props.street} (${props.name})`
           : (nome || props.street || 'Local identificado');
 
-        const bairro = props.district || props.suburb || props.neighbourhood || props.locality || '';
         const cidade = props.city || props.town || props.municipality || '';
+        // O bairro vem em locality/neighbourhood; em Eunápolis, district traz o nome da cidade.
+        const bairroBruto = props.locality || props.neighbourhood || props.suburb || props.district || '';
+        const bairro = bairroBruto !== cidade ? bairroBruto : '';
         const estado = props.state || '';
+
+        // Mesma via devolvida pelas duas variantes: mostra uma vez só.
+        const chave = `${logradouro}|${bairro}|${lat.toFixed(4)}|${lon.toFixed(4)}`;
+        if (vistos.has(chave)) continue;
+        vistos.add(chave);
 
         const textoPrincipal = `${logradouro}${numero}`;
         const partesSecundarias: string[] = [];
@@ -154,6 +204,7 @@ export const geocodificacaoService = {
           textoCompleto,
           latitude: lat,
           longitude: lon,
+          bairro,
         });
       }
 
@@ -177,7 +228,7 @@ export const geocodificacaoService = {
     latitude: number,
     longitude: number,
     timeoutMs: number = 4000
-  ): Promise<string | null> {
+  ): Promise<EnderecoReverso | null> {
     if (
       typeof latitude !== 'number' ||
       typeof longitude !== 'number' ||
@@ -195,7 +246,7 @@ export const geocodificacaoService = {
     const chaveCache = `${latitude.toFixed(4)},${longitude.toFixed(4)}`;
     const entradaCache = cacheCoordenadas.get(chaveCache);
     if (entradaCache && Date.now() - entradaCache.timestamp < CACHE_TTL_MS) {
-      return entradaCache.endereco;
+      return entradaCache.resultado;
     }
 
     // Cancela requisição anterior em andamento para evitar sobreposição
@@ -229,20 +280,21 @@ export const geocodificacaoService = {
       clearTimeout(timeoutId);
 
       if (!resposta.ok) {
-        cacheCoordenadas.set(chaveCache, { endereco: null, timestamp: Date.now() });
+        cacheCoordenadas.set(chaveCache, { resultado: null, timestamp: Date.now() });
         return null;
       }
 
       const dados = await resposta.json();
       if (!dados || typeof dados !== 'object') {
-        cacheCoordenadas.set(chaveCache, { endereco: null, timestamp: Date.now() });
+        cacheCoordenadas.set(chaveCache, { resultado: null, timestamp: Date.now() });
         return null;
       }
 
       const address = dados.address || {};
       const logradouro = address.road || address.pedestrian || address.footway || address.street || '';
       const numero = address.house_number ? `, nº ${address.house_number}` : '';
-      const bairro = address.suburb || address.neighbourhood || address.residential || '';
+      // neighbourhood primeiro: é o mesmo nome que o Photon devolve em locality (ex.: "URBIS II").
+      const bairro = address.neighbourhood || address.suburb || address.residential || '';
       const cidade = address.city || address.town || address.municipality || address.village || '';
 
       let enderecoFormatado: string | null = null;
@@ -256,8 +308,9 @@ export const geocodificacaoService = {
         enderecoFormatado = partes.slice(0, 3).join(', ');
       }
 
-      cacheCoordenadas.set(chaveCache, { endereco: enderecoFormatado, timestamp: Date.now() });
-      return enderecoFormatado;
+      const resultado = enderecoFormatado ? { endereco: enderecoFormatado, bairro: bairro || null } : null;
+      cacheCoordenadas.set(chaveCache, { resultado, timestamp: Date.now() });
+      return resultado;
     } catch {
       clearTimeout(timeoutId);
       return null;

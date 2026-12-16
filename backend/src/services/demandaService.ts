@@ -26,7 +26,8 @@ export const registrarDemanda = async (
     longitude?: number | null,
     accuracy?: number | null,
     origem_endereco?: 'manual' | 'geocodificacao' | null,
-    uploadToken?: string | null
+    uploadToken?: string | null,
+    bairro?: string | null
 ): Promise<{ protocolo: string; demanda: Demanda }> => {
     const protocolo = await obterProximoProtocolo();
     const cpfLimpo = normalizarCpf(cpf);
@@ -55,6 +56,7 @@ export const registrarDemanda = async (
         descricao,
         endereco: enderecoNormalizado,
         origem_endereco: origemNormalizada,
+        bairro: bairro ?? null,
         fotoUrl: null, // Definido após validação atômica da reserva
         latitude: latNormalizada,
         longitude: lonNormalizada,

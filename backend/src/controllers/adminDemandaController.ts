@@ -15,6 +15,7 @@ export const listarDemandas = async (req: Request, res: Response, next: NextFunc
         const user = (req as any).user;
         const status = req.query.status;
         const setorQuery = req.query.setor;
+        const bairroQuery = req.query.bairro;
         const dataInicio = req.query.dataInicio;
         const dataFim = req.query.dataFim;
         const ultimoId = req.query.ultimoId as string | undefined;
@@ -28,6 +29,10 @@ export const listarDemandas = async (req: Request, res: Response, next: NextFunc
             filtros.setor = null;
         } else if (typeof setorQuery === 'string' && setorQuery !== 'Todos' && setorQuery.trim() !== '') {
             filtros.setor = setorQuery.trim();
+        }
+
+        if (typeof bairroQuery === 'string' && bairroQuery.trim() !== '') {
+            filtros.bairro = bairroQuery.trim();
         }
 
         if (typeof status === 'string' && status.trim() !== '') {

@@ -47,6 +47,11 @@ router.use(authMiddleware);
  *           type: string
  *         description: Filtrar por setor (apenas para gestores)
  *       - in: query
+ *         name: bairro
+ *         schema:
+ *           type: string
+ *         description: Filtrar por bairro (exato, como gravado na demanda)
+ *       - in: query
  *         name: dataInicio
  *         schema:
  *           type: string
@@ -152,6 +157,11 @@ router.put('/perfil/senha', alterarSenha);
  *         schema:
  *           type: string
  *         description: Filtrar por setor
+ *       - in: query
+ *         name: bairro
+ *         schema:
+ *           type: string
+ *         description: Filtrar por bairro (exato, como gravado na demanda)
  *       - in: query
  *         name: dataInicio
  *         schema:

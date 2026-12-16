@@ -5,7 +5,7 @@ import { apiFetch } from '../services/sessao';
 import { descreverPerfil, usePerfil } from '../RotaProtegida';
 import { STATUS_LABEL } from '../../../../shared/contracts/demandaStatus';
 import { SETORES_MUNICIPAIS } from '../../../../shared/contracts/setores';
-import { type Dashboard, CORES, fatias, porcento, paramsPeriodo, periodoAnterior, variacao } from '../utils/indicadores';
+import { type Dashboard, CORES, fatias, porcento, paramsPeriodo, periodoAnterior, variacao, bairrosDoDashboard, barrasPorBairro } from '../utils/indicadores';
 
 type Comparacao = 'periodo' | 'ano' | 'nenhum';
 
@@ -13,7 +13,7 @@ type Comparacao = 'periodo' | 'ano' | 'nenhum';
 const hoje = () => new Date().toLocaleDateString('en-CA');
 const inicioDoMes = () => `${hoje().slice(0, 8)}01`;
 const formatar = (d: string) => d.split('-').reverse().join('/');
-const filtroPadrao = () => ({ inicio: inicioDoMes(), fim: hoje(), comparar: 'periodo' as Comparacao, setor: '' });
+const filtroPadrao = () => ({ inicio: inicioDoMes(), fim: hoje(), comparar: 'periodo' as Comparacao, setor: '', bairro: '' });
 
 export const Relatorios_gestor: React.FC = () => {
   const navigate = useNavigate();
@@ -25,11 +25,13 @@ export const Relatorios_gestor: React.FC = () => {
   const [fim, setFim] = useState(hoje);
   const [comparar, setComparar] = useState<Comparacao>('periodo');
   const [setor, setSetor] = useState('');
+  const [bairro, setBairro] = useState('');
   const [aplicado, setAplicado] = useState(filtroPadrao);
 
   const [atual, setAtual] = useState<Dashboard | null>(null);
   const [anterior, setAnterior] = useState<Dashboard | null>(null);
   const [setoresVistos, setSetoresVistos] = useState<string[]>([]);
+  const [bairrosVistos, setBairrosVistos] = useState<string[]>([]);
   const [erro, setErro] = useState('');
   const [tentativa, setTentativa] = useState(0);
 
@@ -42,7 +44,7 @@ export const Relatorios_gestor: React.FC = () => {
   useEffect(() => {
     const minha = ++ultima.current;
     const buscar = (i: string, f: string) =>
-      apiFetch(`/api/admin/dashboard?${paramsPeriodo(aplicado.setor, i, f)}`).then(async (r) => {
+      apiFetch(`/api/admin/dashboard?${paramsPeriodo(aplicado.setor, i, f, aplicado.bairro)}`).then(async (r) => {
         const c = await r.json().catch(() => null);
         if (!r.ok || !c?.dados) throw new Error(c?.erro ?? 'Não foi possível gerar o relatório.');
         return c.dados as Dashboard;
@@ -55,7 +57,8 @@ export const Relatorios_gestor: React.FC = () => {
         setAtual(a);
         setAnterior(b);
         setErro('');
-        if (!aplicado.setor) setSetoresVistos(Object.keys(a.porSetor ?? {}).filter((s) => s !== 'Sem setor'));
+        if (!aplicado.setor && !aplicado.bairro) setSetoresVistos(Object.keys(a.porSetor ?? {}).filter((s) => s !== 'Sem setor'));
+        if (!aplicado.setor && !aplicado.bairro) setBairrosVistos(bairrosDoDashboard(a));
       })
       .catch((e) => {
         if (minha !== ultima.current) return;
@@ -71,7 +74,7 @@ export const Relatorios_gestor: React.FC = () => {
     setAtual(null);
     setAnterior(null);
     setErro('');
-    setAplicado({ inicio, fim, comparar, setor: ehGestor ? setor : '' });
+    setAplicado({ inicio, fim, comparar, setor: ehGestor ? setor : '', bairro });
   };
 
   const limpar = () => {
@@ -80,6 +83,7 @@ export const Relatorios_gestor: React.FC = () => {
     setFim(padrao.fim);
     setComparar(padrao.comparar);
     setSetor('');
+    setBairro('');
     setAtual(null);
     setAnterior(null);
     setErro('');
@@ -121,6 +125,8 @@ export const Relatorios_gestor: React.FC = () => {
         .sort((a, b) => b[1] - a[1])
         .map(([rotulo, v], i) => ({ rotulo, valor: v, cor: CORES[i % CORES.length] }))
     : [];
+
+  const bairroGrafico = atual ? barrasPorBairro(atual.porBairro) : [];
 
   const campo = 'bg-slate-50 border border-slate-300 rounded-lg px-3 py-2 text-xs text-slate-900 font-bold outline-none cursor-pointer';
 
@@ -202,6 +208,16 @@ export const Relatorios_gestor: React.FC = () => {
                 </select>
               </div>
             )}
+
+            <div>
+              <label htmlFor="rel-bairro" className="block text-[11px] font-extrabold text-slate-700 mb-1">Bairro</label>
+              <select id="rel-bairro" value={bairro} onChange={(e) => setBairro(e.target.value)} className={`${campo} min-w-[160px]`}>
+                <option value="">Todos os bairros</option>
+                {bairrosVistos.map((b) => (
+                  <option key={b} value={b}>{b}</option>
+                ))}
+              </select>
+            </div>
           </div>
 
           <div className="flex items-center gap-3">
@@ -235,6 +251,7 @@ export const Relatorios_gestor: React.FC = () => {
           Período: {formatar(aplicado.inicio)} a {formatar(aplicado.fim)}
           {periodoComparado && ` · Comparando com ${formatar(periodoComparado.inicio)} a ${formatar(periodoComparado.fim)}`}
           {ehGestor && ` · ${nomeSetor}`}
+          {aplicado.bairro && ` · Bairro: ${aplicado.bairro}`}
         </p>
 
         {/* CARDS */}
@@ -313,6 +330,32 @@ export const Relatorios_gestor: React.FC = () => {
                 <p role="status" className="text-xs text-slate-400">{erro ? '—' : 'Carregando...'}</p>
               )}
             </div>
+          )}
+        </div>
+
+        {/* POR BAIRRO (todos os perfis; secretaria vê só o próprio setor) */}
+        <div className="bg-white p-4 rounded-xl border border-slate-300 shadow-sm">
+          <h3 className="text-xs font-black text-slate-900 mb-3">Demandas por bairro</h3>
+          {atual ? (
+            bairroGrafico.length ? (
+              <div className="space-y-2 text-[11px] font-bold">
+                {bairroGrafico.map((i) => (
+                  <div key={i.rotulo} className="flex items-center gap-2">
+                    <span className="w-40 text-slate-700 truncate" title={i.rotulo}>{i.rotulo}</span>
+                    <div className="flex-1 bg-slate-100 rounded-full h-2.5">
+                      <div className="h-2.5 rounded-full" style={{ width: `${porcento(i.valor, atual.total)}%`, background: i.cor }}></div>
+                    </div>
+                    <span className="w-20 text-right text-slate-900 font-black">
+                      {i.valor} ({porcento(i.valor, atual.total)}%)
+                    </span>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <p className="text-xs text-slate-400">Nenhuma demanda no período.</p>
+            )
+          ) : (
+            <p role="status" className="text-xs text-slate-400">{erro ? '—' : 'Carregando...'}</p>
           )}
         </div>
 

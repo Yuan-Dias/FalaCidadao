@@ -4,7 +4,7 @@ import { Layout } from '../Layout';
 import { descreverPerfil, usePerfil } from '../RotaProtegida';
 import { apiFetch } from '../services/sessao';
 import { type DemandaStatus, STATUS_LABEL } from '../../../../shared/contracts/demandaStatus';
-import { type Dashboard, CORES, fatias, porcento, paramsPeriodo } from '../utils/indicadores';
+import { type Dashboard, CORES, fatias, porcento, paramsPeriodo, bairrosDoDashboard, barrasPorBairro } from '../utils/indicadores';
 
 interface DemandaRecente {
   id: string;
@@ -36,11 +36,13 @@ export const Home_gestor: React.FC = () => {
 
   // Campos do formulário de filtro e o filtro efetivamente aplicado.
   const [setorFiltro, setSetorFiltro] = useState('');
+  const [bairroFiltro, setBairroFiltro] = useState('');
   const [dataInicio, setDataInicio] = useState('');
   const [dataFim, setDataFim] = useState('');
-  const [aplicado, setAplicado] = useState({ setor: '', inicio: '', fim: '' });
+  const [aplicado, setAplicado] = useState({ setor: '', bairro: '', inicio: '', fim: '' });
   const [itensPorPagina, setItensPorPagina] = useState(5);
   const [setoresDisponiveis, setSetoresDisponiveis] = useState<string[]>([]);
+  const [bairrosDisponiveis, setBairrosDisponiveis] = useState<string[]>([]);
   const [tentativa, setTentativa] = useState(0);
 
   // Número da carga mais recente: resposta de filtro antigo é descartada.
@@ -52,15 +54,17 @@ export const Home_gestor: React.FC = () => {
   // Indicadores e gráficos: dependem só do filtro aplicado.
   useEffect(() => {
     const minha = ++ultimaCarga.current;
-    apiFetch(`/api/admin/dashboard?${paramsPeriodo(aplicado.setor, aplicado.inicio, aplicado.fim)}`)
+    apiFetch(`/api/admin/dashboard?${paramsPeriodo(aplicado.setor, aplicado.inicio, aplicado.fim, aplicado.bairro)}`)
       .then(async (r) => {
         const c = await r.json().catch(() => null);
         if (minha !== ultimaCarga.current) return;
         if (!r.ok || !c?.dados) throw new Error(c?.erro ?? 'Não foi possível carregar os indicadores.');
         setDashboard(c.dados);
         setErro('');
-        // Lista do filtro de setor: setores que existem no banco (sem filtro de setor aplicado).
-        if (!aplicado.setor) setSetoresDisponiveis(Object.keys(c.dados.porSetor ?? {}).filter((s) => s !== 'Sem setor').sort());
+        // Listas dos filtros: só sem filtro de setor/bairro, para um filtro não encolher as opções do outro.
+        if (!aplicado.setor && !aplicado.bairro) setSetoresDisponiveis(Object.keys(c.dados.porSetor ?? {}).filter((s) => s !== 'Sem setor').sort());
+        // Lista do filtro de bairro: bairros com demanda (sem filtro de bairro aplicado).
+        if (!aplicado.setor && !aplicado.bairro) setBairrosDisponiveis(bairrosDoDashboard(c.dados));
       })
       .catch((e) => {
         if (minha !== ultimaCarga.current) return;
@@ -72,7 +76,7 @@ export const Home_gestor: React.FC = () => {
   // Tabela de recentes: trocar 5/10/20 refaz só esta busca.
   useEffect(() => {
     const minha = ++ultimaLista.current;
-    const q = new URLSearchParams(paramsPeriodo(aplicado.setor, aplicado.inicio, aplicado.fim));
+    const q = new URLSearchParams(paramsPeriodo(aplicado.setor, aplicado.inicio, aplicado.fim, aplicado.bairro));
     q.set('limite', String(itensPorPagina));
     apiFetch(`/api/admin/demandas?${q}`)
       .then(async (r) => {
@@ -92,16 +96,17 @@ export const Home_gestor: React.FC = () => {
   const handleAplicarFiltros = () => {
     setDashboard(null);
     setRecentes(null);
-    setAplicado({ setor: ehGestor ? setorFiltro : '', inicio: dataInicio, fim: dataFim });
+    setAplicado({ setor: ehGestor ? setorFiltro : '', bairro: bairroFiltro, inicio: dataInicio, fim: dataFim });
   };
 
   const handleLimparFiltros = () => {
     setSetorFiltro('');
+    setBairroFiltro('');
     setDataInicio('');
     setDataFim('');
     setDashboard(null);
     setRecentes(null);
-    setAplicado({ setor: '', inicio: '', fim: '' });
+    setAplicado({ setor: '', bairro: '', inicio: '', fim: '' });
   };
 
   const valor = (n: number | undefined) => (dashboard ? n ?? 0 : '—');
@@ -122,6 +127,8 @@ export const Home_gestor: React.FC = () => {
         .sort((a, b) => b[1] - a[1])
         .map(([rotulo, v], i) => ({ rotulo, valor: v, cor: CORES[i % CORES.length] }))
     : [];
+  // Os 8 bairros com mais demandas; o resto vira "Outros bairros".
+  const bairroGrafico = dashboard ? barrasPorBairro(dashboard.porBairro, 8) : [];
 
   const legenda = (itens: { rotulo: string; valor: number; cor: string }[]) => (
     <div className="space-y-1.5 text-xs w-full">
@@ -221,7 +228,7 @@ export const Home_gestor: React.FC = () => {
         </div>
 
         {/* Gráficos */}
-        <div className={`grid grid-cols-1 gap-5 ${ehGestor ? 'md:grid-cols-2' : ''}`}>
+        <div className={`grid grid-cols-1 gap-5 md:grid-cols-2 ${ehGestor ? 'xl:grid-cols-3' : ''}`}>
           {ehGestor && (
             <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
               <h3 className="text-sm font-bold text-slate-800 mb-4">Demandas por setor</h3>
@@ -243,6 +250,31 @@ export const Home_gestor: React.FC = () => {
                 {rosca(statusGrafico)}
                 {legenda(statusGrafico)}
               </div>
+            ) : (
+              <p role="status" className="text-xs text-slate-400">{erro ? '—' : 'Carregando...'}</p>
+            )}
+          </div>
+
+          <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
+            <h3 className="text-sm font-bold text-slate-800 mb-4">Demandas por bairro</h3>
+            {dashboard ? (
+              bairroGrafico.length ? (
+                <div className="space-y-2 text-xs">
+                  {bairroGrafico.map((i) => (
+                    <div key={i.rotulo} className="flex items-center gap-2">
+                      <span className="w-28 text-slate-600 font-medium truncate" title={i.rotulo}>{i.rotulo}</span>
+                      <div className="flex-1 bg-slate-100 rounded-full h-2.5">
+                        <div className="h-2.5 rounded-full" style={{ width: `${porcento(i.valor, dashboard.total)}%`, background: i.cor }}></div>
+                      </div>
+                      <span className="w-16 text-right font-bold text-slate-800">
+                        {i.valor} ({porcento(i.valor, dashboard.total)}%)
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <p className="text-xs text-slate-400">Nenhuma demanda no período.</p>
+              )
             ) : (
               <p role="status" className="text-xs text-slate-400">{erro ? '—' : 'Carregando...'}</p>
             )}
@@ -275,6 +307,21 @@ export const Home_gestor: React.FC = () => {
                 </select>
               </div>
             )}
+
+            <div className="flex items-center gap-3">
+              <label htmlFor="home-filtro-bairro" className="text-xs font-medium text-slate-600 whitespace-nowrap">Filtrar por bairro</label>
+              <select
+                id="home-filtro-bairro"
+                value={bairroFiltro}
+                onChange={(e) => setBairroFiltro(e.target.value)}
+                className="bg-slate-50 border border-slate-300 rounded-lg text-xs px-3 py-2 text-slate-700 outline-none focus:ring-2 focus:ring-green-500 cursor-pointer"
+              >
+                <option value="">Todos os bairros</option>
+                {bairrosDisponiveis.map((b) => (
+                  <option key={b} value={b}>{b}</option>
+                ))}
+              </select>
+            </div>
 
             <div className="flex items-center gap-2">
               <label htmlFor="home-data-inicio" className="text-xs font-medium text-slate-600 whitespace-nowrap">De</label>

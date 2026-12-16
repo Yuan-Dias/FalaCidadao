@@ -9,6 +9,7 @@ export interface Demanda {
     descricao: string;
     endereco: string | null;
     origem_endereco?: 'manual' | 'geocodificacao' | null;
+    bairro?: string | null; // vem da geocodificação; demandas antigas não têm
     fotoUrl: string | null;
     latitude: number | null;
     longitude: number | null;

@@ -1,6 +1,6 @@
 import { describe, it, beforeEach } from 'node:test';
 import assert from 'node:assert';
-import { geocodificacaoService } from '../src/services/geocodificacaoService.js';
+import { geocodificacaoService, normalizarConsulta } from '../src/services/geocodificacaoService.js';
 
 describe('geocodificacaoService (Frontend Cidadão)', () => {
   beforeEach(() => {
@@ -34,7 +34,24 @@ describe('geocodificacaoService (Frontend Cidadão)', () => {
 
     try {
       const endereco = await geocodificacaoService.obterEnderecoPorCoordenadas(-16.442, -39.064);
-      assert.strictEqual(endereco, 'Avenida Brasil, nº 500 - Centro, Porto Seguro');
+      assert.deepStrictEqual(endereco, { endereco: 'Avenida Brasil, nº 500 - Centro, Porto Seguro', bairro: 'Centro' });
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+  });
+
+  it('usa neighbourhood como bairro antes de suburb (mesmo nome que o Photon devolve)', async () => {
+    const originalFetch = globalThis.fetch;
+    globalThis.fetch = (async () =>
+      ({
+        ok: true,
+        json: async () => ({
+          address: { road: 'Caminho 09', neighbourhood: 'URBIS II', suburb: 'Zona Sul', city_district: 'Eunápolis', city: 'Eunápolis' },
+        }),
+      }) as unknown as Response) as typeof fetch;
+    try {
+      const r = await geocodificacaoService.obterEnderecoPorCoordenadas(-16.386, -39.583);
+      assert.deepStrictEqual(r, { endereco: 'Caminho 09 - URBIS II, Eunápolis', bairro: 'URBIS II' });
     } finally {
       globalThis.fetch = originalFetch;
     }
@@ -91,8 +108,8 @@ describe('geocodificacaoService (Frontend Cidadão)', () => {
       const end1 = await geocodificacaoService.obterEnderecoPorCoordenadas(-16.3721, -39.5756);
       const end2 = await geocodificacaoService.obterEnderecoPorCoordenadas(-16.3721, -39.5756);
 
-      assert.strictEqual(end1, 'Rua do Sol, Eunápolis');
-      assert.strictEqual(end2, 'Rua do Sol, Eunápolis');
+      assert.deepStrictEqual(end1, { endereco: 'Rua do Sol, Eunápolis', bairro: null });
+      assert.deepStrictEqual(end2, end1);
       assert.strictEqual(fetchCount, 1, 'Fetch deveria ter sido chamado apenas uma vez devido ao cache');
     } finally {
       globalThis.fetch = originalFetch;
@@ -231,6 +248,109 @@ describe('geocodificacaoService (Frontend Cidadão)', () => {
         assert.strictEqual(r1.length, 1);
         assert.strictEqual(r2.length, 1);
         assert.strictEqual(chamadas, 1, 'Deveria buscar apenas uma vez e usar cache na segunda');
+      } finally {
+        globalThis.fetch = originalFetch;
+      }
+    });
+  });
+
+  describe('normalizarConsulta', () => {
+    it('separa o número da casa e busca o caminho com e sem zero', () => {
+      assert.deepStrictEqual(normalizarConsulta('Urbis II, caminho 9 casa 19'), {
+        variantes: ['Urbis II, caminho 09', 'Urbis II, caminho 9'],
+        complemento: 'casa 19',
+      });
+    });
+
+    it('aceita nº, lote e quadra como complemento', () => {
+      assert.deepStrictEqual(normalizarConsulta('Rua Cuba nº 45'), { variantes: ['Rua Cuba'], complemento: 'nº 45' });
+      assert.deepStrictEqual(normalizarConsulta('Caminho 12 quadra 3 lote 7'), {
+        variantes: ['Caminho 12'],
+        complemento: 'quadra 3, lote 7',
+      });
+    });
+
+    it('não estraga "Rua N", "no" nem números que não são de via', () => {
+      assert.deepStrictEqual(normalizarConsulta('Rua N 5'), { variantes: ['Rua N 5'], complemento: '' });
+      assert.deepStrictEqual(normalizarConsulta('buraco no caminho 12'), { variantes: ['buraco no caminho 12'], complemento: '' });
+      assert.deepStrictEqual(normalizarConsulta('urbis 2'), { variantes: ['urbis 2'], complemento: '' });
+    });
+
+    it('não põe zero em datas ("1 de Maio", "Av. 7 de Setembro")', () => {
+      assert.deepStrictEqual(normalizarConsulta('Rua 1 de Maio 230'), { variantes: ['Rua 1 de Maio 230'], complemento: '' });
+      assert.deepStrictEqual(normalizarConsulta('Av. 7 de Setembro nº 12'), { variantes: ['Av. 7 de Setembro'], complemento: 'nº 12' });
+      assert.deepStrictEqual(normalizarConsulta('Av. 7'), { variantes: ['Av. 07', 'Av. 7'], complemento: '' });
+    });
+
+    it('"Rua Quadra 10" continua sendo o nome da via', () => {
+      assert.deepStrictEqual(normalizarConsulta('Rua Quadra 10'), { variantes: ['Rua Quadra 10'], complemento: '' });
+    });
+  });
+
+  describe('buscarSugestoesEndereco (variantes, município e bairro)', () => {
+    const feature = (nome: string, props: Record<string, string>, coords = [-39.58, -16.38]) => ({
+      geometry: { coordinates: coords },
+      properties: { name: nome, city: 'Eunápolis', state: 'Bahia', ...props },
+    });
+
+    it('consulta as duas variantes dentro do município e junta sem repetir', async () => {
+      const urls: string[] = [];
+      const originalFetch = globalThis.fetch;
+      globalThis.fetch = (async (url: string | URL | Request) => {
+        url = String(url);
+        urls.push(url);
+        const comZero = url.includes(encodeURIComponent('caminho 09'));
+        const features = comZero
+          ? [feature('Caminho 09', { locality: 'URBIS II', district: 'Eunápolis' })]
+          : [
+              feature('Caminho 09', { locality: 'URBIS II', district: 'Eunápolis' }), // repetido
+              feature('Caminho 9', { locality: 'URBIS III', district: 'Eunápolis' }, [-39.56, -16.36]),
+            ];
+        return { ok: true, json: async () => ({ features }) } as unknown as Response;
+      }) as typeof fetch;
+
+      try {
+        const sugestoes = await geocodificacaoService.buscarSugestoesEndereco('Urbis II, caminho 9 casa 19');
+        assert.strictEqual(urls.length, 2);
+        assert.ok(urls.every((u) => u.includes('bbox=-39.8646,-16.5479,-39.3824,-16.0768')), 'busca restrita a Eunápolis');
+        assert.ok(urls.every((u) => !u.includes('casa')), 'o número da casa não vai para o buscador');
+        assert.deepStrictEqual(
+          sugestoes.map((s) => s.textoCompleto),
+          ['Caminho 09, URBIS II - Eunápolis - Bahia', 'Caminho 9, URBIS III - Eunápolis - Bahia']
+        );
+        assert.deepStrictEqual(sugestoes.map((s) => s.bairro), ['URBIS II', 'URBIS III']);
+      } finally {
+        globalThis.fetch = originalFetch;
+      }
+    });
+
+    it('se uma das consultas falhar, mostra o que a outra trouxe', async () => {
+      const originalFetch = globalThis.fetch;
+      globalThis.fetch = (async (url: string | URL | Request) => {
+        if (String(url).includes(encodeURIComponent('caminho 09'))) {
+          return { ok: false, status: 429, json: async () => ({}) } as unknown as Response;
+        }
+        return {
+          ok: true,
+          json: async () => ({ features: [feature('Caminho 9', { locality: 'URBIS III' })] }),
+        } as unknown as Response;
+      }) as typeof fetch;
+      try {
+        const sugestoes = await geocodificacaoService.buscarSugestoesEndereco('caminho 9');
+        assert.deepStrictEqual(sugestoes.map((s) => s.textoPrincipal), ['Caminho 9']);
+      } finally {
+        globalThis.fetch = originalFetch;
+      }
+    });
+
+    it('não mostra a cidade como se fosse o bairro', async () => {
+      const originalFetch = globalThis.fetch;
+      globalThis.fetch = (async () =>
+        ({ ok: true, json: async () => ({ features: [feature('Rua Cuba', { district: 'Eunápolis' })] }) }) as unknown as Response) as typeof fetch;
+      try {
+        const [s] = await geocodificacaoService.buscarSugestoesEndereco('Rua Cuba');
+        assert.strictEqual(s.textoSecundario, 'Eunápolis - Bahia');
+        assert.strictEqual(s.bairro, '');
       } finally {
         globalThis.fetch = originalFetch;
       }

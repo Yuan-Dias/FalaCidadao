@@ -13,6 +13,7 @@ const paraAdminDemanda = (doc: FirebaseFirestore.DocumentSnapshot): AdminDemanda
         descricao: data.descricao,
         endereco: data.endereco ?? null,
         origem_endereco: data.origem_endereco ?? null,
+        bairro: data.bairro ?? null,
         fotoUrl: data.fotoUrl ?? null,
         latitude: typeof data.latitude === 'number' ? data.latitude : null,
         longitude: typeof data.longitude === 'number' ? data.longitude : null,
@@ -30,6 +31,7 @@ export const listarTodasDemandas = async (
     filtros?: {
         status?: DemandaStatus;
         setor?: string | null;
+        bairro?: string;
         dataInicio?: string;
         dataFim?: string;
     },
@@ -40,6 +42,7 @@ export const listarTodasDemandas = async (
 
     if (filtros?.status) query = query.where('status', 'in', VARIACOES_STATUS[filtros.status]);
     if (filtros?.setor !== undefined) query = query.where('setor', '==', filtros.setor);
+    if (filtros?.bairro) query = query.where('bairro', '==', filtros.bairro);
     if (filtros?.dataInicio) query = query.where('data_criacao', '>=', filtros.dataInicio);
     if (filtros?.dataFim) query = query.where('data_criacao', '<=', filtros.dataFim);
 

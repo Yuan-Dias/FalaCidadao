@@ -8,6 +8,7 @@ import {
 } from '../utils/mapaCidadaoConfig.js';
 import {
   geocodificacaoService,
+  normalizarConsulta,
   type SugestaoEndereco,
 } from '../services/geocodificacaoService.js';
 import { toastService } from '../services/toast.js';
@@ -29,6 +30,7 @@ export interface LocalizacaoConfirmada {
   longitude: number | null;
   accuracy: number | null;
   origem_endereco: 'manual' | 'geocodificacao' | null;
+  bairro?: string | null; // preso ao ponto do mapa; sem ponto, sem bairro
 }
 
 export interface SeletorLocalizacaoProps {
@@ -68,6 +70,7 @@ export const SeletorLocalizacao: React.FC<SeletorLocalizacaoProps> = ({
   const [origemAtiva, setOrigemAtiva] = useState<'manual' | 'geocodificacao' | null>(
     confirmado?.origem_endereco ?? null
   );
+  const [bairroAtivo, setBairroAtivo] = useState<string | null>(confirmado?.bairro ?? null);
 
   // Estados de GPS e Geocodificação reversa
   const [statusGps, setStatusGps] = useState<'ocioso' | 'obtendo' | 'sucesso' | 'erro' | 'negado'>('ocioso');
@@ -204,6 +207,7 @@ export const SeletorLocalizacao: React.FC<SeletorLocalizacaoProps> = ({
     if (!isCoordenadaValida(lat, lon)) return;
 
     setPontoAtivo({ lat, lon });
+    setBairroAtivo(null); // o bairro do ponto antigo não vale para o novo
     if (markerRef.current) {
       markerRef.current.setLatLng([lat, lon]);
     }
@@ -226,7 +230,8 @@ export const SeletorLocalizacao: React.FC<SeletorLocalizacaoProps> = ({
         }
 
         if (enderecoEncontrado) {
-          setBuscaTexto(enderecoEncontrado);
+          setBuscaTexto(enderecoEncontrado.endereco);
+          setBairroAtivo(enderecoEncontrado.bairro);
           setOrigemAtiva('geocodificacao');
           toastService.info('Endereço atualizado a partir do novo ponto no mapa.');
         } else {
@@ -313,13 +318,17 @@ export const SeletorLocalizacao: React.FC<SeletorLocalizacaoProps> = ({
     // Invalida qualquer resposta pendente
     versaoReversoRef.current += 1;
 
-    setBuscaTexto(sugestao.textoCompleto);
+    // Devolve o "casa 19" que a pessoa digitou e que ficou fora da busca.
+    const { complemento } = normalizarConsulta(buscaTexto);
+    const jaTemNumero = /, nº \S+/.test(sugestao.textoPrincipal); // o Photon já trouxe o número
+    setBuscaTexto(complemento && !jaTemNumero ? `${sugestao.textoCompleto}, ${complemento}` : sugestao.textoCompleto);
     setOrigemAtiva('geocodificacao');
     setMostrarDropdown(false);
     setSugestoes([]);
     setAccuracyAtiva(null); // Sugestões de endereço não possuem precisão em metros
 
     setPontoAtivo({ lat: sugestao.latitude, lon: sugestao.longitude });
+    setBairroAtivo(sugestao.bairro || null);
     inicializarMapa(sugestao.latitude, sugestao.longitude);
     toastService.success('Localização selecionada! Você pode ajustar o marcador no mapa se desejar.');
   };
@@ -361,32 +370,38 @@ export const SeletorLocalizacao: React.FC<SeletorLocalizacaoProps> = ({
         inicializarMapa(lat, lon);
         atualizarCirculoPrecisao(lat, lon, acc);
 
-        // Se ainda não preencheu o endereço ou já era derivado de geocodificação, tenta geocodificação reversa
-        if (!buscaTexto.trim() || origemAtiva === 'geocodificacao') {
-          versaoReversoRef.current += 1;
-          const versaoAtual = versaoReversoRef.current;
+        // A geocodificação reversa roda sempre, para obter o bairro do ponto. O texto só é
+        // preenchido se ainda estava vazio ou já era derivado de geocodificação (não apaga o que a pessoa digitou).
+        const sugerirTexto = !buscaTexto.trim() || origemAtiva === 'geocodificacao';
+        versaoReversoRef.current += 1;
+        const versaoAtual = versaoReversoRef.current;
 
+        setBairroAtivo(null);
+        if (sugerirTexto) {
           setBuscaTexto('');
           setOrigemAtiva(null);
           setGeocodificandoReverso(true);
+        }
 
-          try {
-            const enderecoSugerido = await geocodificacaoService.obterEnderecoPorCoordenadas(lat, lon);
-            if (versaoReversoRef.current !== versaoAtual) {
-              return;
-            }
+        try {
+          const enderecoSugerido = await geocodificacaoService.obterEnderecoPorCoordenadas(lat, lon);
+          if (versaoReversoRef.current !== versaoAtual) {
+            return;
+          }
+          setBairroAtivo(enderecoSugerido?.bairro ?? null);
+          if (sugerirTexto) {
             if (enderecoSugerido) {
-              setBuscaTexto(enderecoSugerido);
+              setBuscaTexto(enderecoSugerido.endereco);
               setOrigemAtiva('geocodificacao');
               toastService.info('Endereço sugerido a partir das coordenadas. Você pode editá-lo.');
             } else {
               setBuscaTexto('');
               setOrigemAtiva(null);
             }
-          } finally {
-            if (versaoReversoRef.current === versaoAtual) {
-              setGeocodificandoReverso(false);
-            }
+          }
+        } finally {
+          if (sugerirTexto && versaoReversoRef.current === versaoAtual) {
+            setGeocodificandoReverso(false);
           }
         }
       },
@@ -429,6 +444,7 @@ export const SeletorLocalizacao: React.FC<SeletorLocalizacaoProps> = ({
           ? (origemAtiva ?? 'geocodificacao')
           : 'manual'
         : null,
+      bairro: lat !== null ? bairroAtivo : null,
     };
 
     // Destrói a instância Leaflet antes de desmontar o container do mapa
@@ -454,6 +470,7 @@ export const SeletorLocalizacao: React.FC<SeletorLocalizacaoProps> = ({
       );
       setAccuracyAtiva(confirmado.accuracy ?? null);
       setOrigemAtiva(confirmado.origem_endereco ?? null);
+      setBairroAtivo(confirmado.bairro ?? null);
       setModoEdicao(false);
     } else {
       // Se não havia nada confirmado, limpa tudo
@@ -471,6 +488,7 @@ export const SeletorLocalizacao: React.FC<SeletorLocalizacaoProps> = ({
     setPontoAtivo(null);
     setAccuracyAtiva(null);
     setOrigemAtiva(null);
+    setBairroAtivo(null);
     setStatusGps('ocioso');
     setMensagemGps(null);
     setSugestoes([]);
@@ -536,6 +554,7 @@ export const SeletorLocalizacao: React.FC<SeletorLocalizacaoProps> = ({
                   );
                   setAccuracyAtiva(confirmado.accuracy ?? null);
                   setOrigemAtiva(confirmado.origem_endereco ?? null);
+                  setBairroAtivo(confirmado.bairro ?? null);
                 }
                 setModoEdicao(true);
               }}
@@ -736,7 +755,8 @@ export const SeletorLocalizacao: React.FC<SeletorLocalizacaoProps> = ({
               <button
                 type="button"
                 onClick={handleConfirmar}
-                className="flex-1 h-[36px] bg-[#288C4E] hover:bg-[#1e6b3b] text-white text-[12px] font-bold rounded-lg transition-colors cursor-pointer flex items-center justify-center gap-1.5 shadow-2xs"
+                disabled={geocodificandoReverso}
+                className="flex-1 h-[36px] bg-[#288C4E] hover:bg-[#1e6b3b] text-white text-[12px] font-bold rounded-lg transition-colors cursor-pointer flex items-center justify-center gap-1.5 shadow-2xs disabled:opacity-50 disabled:cursor-wait"
               >
                 <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="2.5" viewBox="0 0 24 24">
                   <path strokeLinecap="round" strokeLinejoin="round" d="M4.5 12.75l6 6 9-13.5" />
@@ -773,7 +793,8 @@ export const SeletorLocalizacao: React.FC<SeletorLocalizacaoProps> = ({
             <button
               type="button"
               onClick={handleConfirmar}
-              className="flex-1 h-[36px] bg-[#288C4E] hover:bg-[#1e6b3b] text-white text-[12px] font-bold rounded-lg transition-colors cursor-pointer flex items-center justify-center gap-1.5 shadow-2xs"
+              disabled={geocodificandoReverso}
+              className="flex-1 h-[36px] bg-[#288C4E] hover:bg-[#1e6b3b] text-white text-[12px] font-bold rounded-lg transition-colors cursor-pointer flex items-center justify-center gap-1.5 shadow-2xs disabled:opacity-50 disabled:cursor-wait"
             >
               <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="2.5" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" d="M4.5 12.75l6 6 9-13.5" />

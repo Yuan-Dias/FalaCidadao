@@ -41,9 +41,9 @@ export const CardSugestaoClassificador: React.FC<CardSugestaoClassificadorProps>
   // 1. ESTADO: PENDENTE
   if (statusProc === StatusProcessamentoClassificacao.PENDENTE) {
     return (
-      <div className="border border-slate-200 bg-slate-50/70 rounded-xl p-4 text-xs space-y-2">
+      <div role="status" className="border border-slate-200 bg-slate-50/70 rounded-xl p-4 text-xs space-y-2">
         <div className="flex items-center gap-2 text-slate-700 font-extrabold">
-          <svg className="w-4 h-4 text-slate-500 animate-spin" fill="none" viewBox="0 0 24 24">
+          <svg className="w-4 h-4 text-slate-500 animate-spin" fill="none" viewBox="0 0 24 24" aria-hidden="true">
             <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
             <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v4a4 4 0 00-4 4H4z"></path>
           </svg>
@@ -62,9 +62,9 @@ export const CardSugestaoClassificador: React.FC<CardSugestaoClassificadorProps>
   // 2. ESTADO: PROCESSANDO
   if (statusProc === StatusProcessamentoClassificacao.PROCESSANDO) {
     return (
-      <div className="border border-sky-200 bg-sky-50/60 rounded-xl p-4 text-xs space-y-2">
+      <div role="status" className="border border-sky-200 bg-sky-50/60 rounded-xl p-4 text-xs space-y-2">
         <div className="flex items-center gap-2 text-sky-900 font-extrabold">
-          <svg className="w-4 h-4 text-sky-600 animate-spin" fill="none" viewBox="0 0 24 24">
+          <svg className="w-4 h-4 text-sky-600 animate-spin" fill="none" viewBox="0 0 24 24" aria-hidden="true">
             <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
             <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v4a4 4 0 00-4 4H4z"></path>
           </svg>
@@ -83,9 +83,9 @@ export const CardSugestaoClassificador: React.FC<CardSugestaoClassificadorProps>
   // 3. ESTADO: ERRO
   if (statusProc === StatusProcessamentoClassificacao.ERRO) {
     return (
-      <div className="border border-amber-200 bg-amber-50/60 rounded-xl p-4 text-xs space-y-2">
+      <div role="alert" className="border border-amber-200 bg-amber-50/60 rounded-xl p-4 text-xs space-y-2">
         <div className="flex items-center gap-2 text-amber-900 font-extrabold">
-          <svg className="w-4 h-4 text-amber-600 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth="2">
+          <svg className="w-4 h-4 text-amber-600 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth="2" aria-hidden="true">
             <path strokeLinecap="round" strokeLinejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
           </svg>
           <span>Triagem de Setor</span>
@@ -106,7 +106,7 @@ export const CardSugestaoClassificador: React.FC<CardSugestaoClassificadorProps>
       <div className="border border-slate-200 bg-slate-50 rounded-xl p-4 text-xs space-y-2.5">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2 text-slate-900 font-extrabold">
-            <svg className="w-4 h-4 text-slate-500 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth="2">
+            <svg className="w-4 h-4 text-slate-500 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth="2" aria-hidden="true">
               <path strokeLinecap="round" strokeLinejoin="round" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
             </svg>
             <span>Triagem de Setor</span>
@@ -127,7 +127,7 @@ export const CardSugestaoClassificador: React.FC<CardSugestaoClassificadorProps>
         )}
 
         <div className="pt-1 text-[11px] text-slate-600 font-semibold flex items-center gap-1.5">
-          <svg className="w-3.5 h-3.5 text-slate-500" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth="2">
+          <svg className="w-3.5 h-3.5 text-slate-500" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth="2" aria-hidden="true">
             <path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" />
           </svg>
           <span>Utilize o seletor de encaminhamento abaixo para definir o setor manualmente.</span>
@@ -154,7 +154,7 @@ export const CardSugestaoClassificador: React.FC<CardSugestaoClassificadorProps>
       <div className="border border-emerald-200 bg-emerald-50/40 rounded-xl p-4 text-xs space-y-3">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2 text-emerald-900 font-extrabold">
-            <svg className="w-4 h-4 text-emerald-600 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth="2.5">
+            <svg className="w-4 h-4 text-emerald-600 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth="2.5" aria-hidden="true">
               <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
             </svg>
             <span>Triagem de Setor</span>
@@ -193,7 +193,7 @@ export const CardSugestaoClassificador: React.FC<CardSugestaoClassificadorProps>
       <div className="border border-blue-200 bg-blue-50/40 rounded-xl p-4 text-xs space-y-3">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2 text-blue-900 font-extrabold">
-            <svg className="w-4 h-4 text-blue-600 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth="2">
+            <svg className="w-4 h-4 text-blue-600 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth="2" aria-hidden="true">
               <path strokeLinecap="round" strokeLinejoin="round" d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4" />
             </svg>
             <span>Triagem de Setor</span>
@@ -237,12 +237,12 @@ export const CardSugestaoClassificador: React.FC<CardSugestaoClassificadorProps>
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-2.5 text-slate-900 font-black">
           <div className="p-1.5 bg-slate-700 text-white rounded-lg shadow-sm">
-            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth="2">
+            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth="2" aria-hidden="true">
               <path strokeLinecap="round" strokeLinejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
             </svg>
           </div>
           <div>
-            <h4 className="text-xs font-black text-slate-800">Recomendação Técnica de Setor</h4>
+            <h2 className="text-xs font-black text-slate-800">Recomendação Técnica de Setor</h2>
             <p className="text-[10px] text-slate-500 font-semibold">Apoio à decisão de encaminhamento</p>
           </div>
         </div>
@@ -273,7 +273,7 @@ export const CardSugestaoClassificador: React.FC<CardSugestaoClassificadorProps>
         {/* Alternativas textuais mais próximas */}
         {alternativas.length > 0 && (
           <div className="pt-2 border-t border-slate-100">
-            <span className="text-[10px] font-bold text-slate-400 block mb-1">Outras alternativas avaliadas:</span>
+            <span className="text-[10px] font-bold text-slate-600 block mb-1">Outras alternativas avaliadas:</span>
             <div className="flex flex-wrap gap-1.5">
               {alternativas.map((alt) => (
                 <span
@@ -295,9 +295,9 @@ export const CardSugestaoClassificador: React.FC<CardSugestaoClassificadorProps>
             type="button"
             disabled={salvando}
             onClick={() => onConfirmarSugestao?.(setorSugerido)}
-            className="flex-1 bg-[#059669] hover:bg-[#047857] disabled:bg-slate-300 text-white py-2 px-3 rounded-lg font-black text-xs flex items-center justify-center gap-1.5 transition-colors shadow-sm cursor-pointer"
+            className="flex-1 bg-[#059669] hover:bg-[#047857] disabled:bg-slate-300 text-white py-2 px-3 rounded-lg font-black text-xs flex items-center justify-center gap-1.5 transition-colors shadow-sm cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#15803d] focus-visible:ring-offset-2"
           >
-            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth="2.5">
+            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth="2.5" aria-hidden="true">
               <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
             </svg>
             <span>Confirmar Setor Sugerido ({setorSugerido})</span>

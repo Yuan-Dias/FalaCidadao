@@ -16,19 +16,6 @@ export default function LoginGestao() {
   const [loading, setLoading] = useState(false);
   const [erro, setErro] = useState('');
 
-  const [isMobile, setIsMobile] = useState(
-    typeof window !== 'undefined' && window.innerWidth <= 768
-  );
-
-  useEffect(() => {
-    const handleResize = () => {
-      setIsMobile(window.innerWidth <= 768);
-    };
-
-    window.addEventListener('resize', handleResize);
-    return () => window.removeEventListener('resize', handleResize);
-  }, []);
-
   // Preenche com o último login lembrado, sem apagar o que o usuário já começou a digitar.
   useEffect(() => {
     let ativo = true;
@@ -73,99 +60,59 @@ export default function LoginGestao() {
     }
   };
 
-
   return (
     <div
-      style={{
-        display: 'flex',
-        flexDirection: isMobile ? 'column' : 'row',
-        minHeight: '100vh',
-        width: '100vw',
-        backgroundImage: `url(${fundoLogin})`,
-        backgroundSize: 'cover',
-        backgroundPosition: 'center bottom',
-        backgroundRepeat: 'no-repeat',
-        fontFamily: 'Arial, sans-serif',
-        boxSizing: 'border-box',
-        overflow: 'hidden',
-      }}
+      className="min-h-screen w-full flex flex-col lg:flex-row bg-cover bg-bottom bg-no-repeat font-sans overflow-x-hidden"
+      style={{ backgroundImage: `url(${fundoLogin})` }}
     >
-      <div
-        style={{
-          flex: 1,
-          display: 'flex',
-          flexDirection: 'column',
-          alignItems: 'center',
-          justifyContent: isMobile ? 'center' : 'flex-start',
-          padding: isMobile ? '20px' : '40px',
-          boxSizing: 'border-box',
-        }}
-      >
-        <div
-          style={{
-            textAlign: 'center',
-            maxWidth: '420px',
-            marginTop: 0,
-            display: 'flex',
-            flexDirection: 'column',
-            alignItems: 'center',
-          }}
-        >
+      <div className="w-full lg:flex-1 flex flex-col items-center justify-center lg:justify-start px-4 pt-5 pb-2 sm:px-6 lg:px-10 lg:pt-10">
+        <div className="w-full max-w-[420px] flex flex-col items-center text-center">
           {/* No computador, logo e cartão compactos para caberem no céu, acima do prédio do fundo. */}
           <img
             src={logoImg}
             alt="FalaCidadão"
-            style={{
-              maxWidth: isMobile ? '350px' : '190px',
-              width: '100%',
-              height: 'auto',
-              marginBottom: isMobile ? '24px' : '12px',
-            }}
+            className="w-28 sm:w-36 lg:w-48 h-auto mb-2 lg:mb-3"
           />
 
-          {!isMobile && (
-            <div style={styles.gestaoBox}>
-              <h2 style={styles.gestaoTitle}>Gestão Pública</h2>
-              <p style={styles.gestaoSubtitle}>
-                Acesse o painel de gestão para acompanhar analise e responder as demandas da população
-              </p>
-            </div>
-          )}
+          <div className="hidden lg:block w-full text-left bg-white/90 backdrop-blur-sm border-l-[5px] border-[#30a838] rounded-2xl px-4 py-3.5 shadow-lg">
+            <p className="text-[22px] font-extrabold text-[#0e5a0e] tracking-tight mb-1.5">
+              Gestão Pública
+            </p>
+            <p className="text-sm font-medium text-slate-700 leading-relaxed">
+              Acesse o painel de gestão para acompanhar analise e responder as demandas da população
+            </p>
+          </div>
         </div>
       </div>
 
-      <div
-        style={{
-          flex: 1.2,
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          padding: isMobile ? '20px' : '50px 80px 50px 40px',
-          boxSizing: 'border-box',
-        }}
-      >
-        <div
-          style={{
-            backgroundColor: '#ffffff',
-            borderRadius: '32px',
-            padding: isMobile ? '32px 24px' : '64px 56px',
-            width: '100%',
-            maxWidth: '680px',
-            boxShadow: '0 15px 45px rgba(0, 0, 0, 0.08)',
-            display: 'flex',
-            flexDirection: 'column',
-            boxSizing: 'border-box',
-          }}
-        >
-          <h2 style={styles.cardTitle}>Entrar na plataforma</h2>
-          <p style={styles.cardSubtitle}>Use seu e-mail e senha para acessar</p>
+      <main className="w-full lg:flex-[1.2] flex items-center justify-center px-4 py-4 sm:px-6 lg:py-10 lg:pr-16 lg:pl-8">
+        <div className="w-full max-w-[560px] bg-white rounded-3xl px-6 py-7 sm:px-10 sm:py-10 lg:px-12 lg:py-12 shadow-xl flex flex-col">
+          <h1 className="text-2xl sm:text-[32px] font-bold text-[#0e5a0e] text-center leading-tight mb-2">
+            Entrar na plataforma
+          </h1>
+          <p className="text-sm sm:text-base text-slate-600 text-center mb-6 sm:mb-8">
+            Use seu e-mail e senha para acessar
+          </p>
 
-          {erro && <div role="alert" style={styles.errorAlert}>{erro}</div>}
+          {erro && (
+            <div
+              role="alert"
+              className="bg-[#ffebe9] text-[#a93226] border border-red-200 px-3.5 py-3 rounded-[10px] text-sm font-medium mb-5 text-center"
+            >
+              {erro}
+            </div>
+          )}
 
-          <form onSubmit={handleLogin} style={styles.form}>
-            <div style={styles.inputGroup}>
-              <label style={styles.label}>E-mail:</label>
+          <form onSubmit={handleLogin} className="flex flex-col">
+            <div className="flex flex-col mb-4 sm:mb-5">
+              <label
+                htmlFor="login-email"
+                className="text-[#0e5a0e] font-bold text-sm sm:text-base mb-1.5"
+              >
+                E-mail:
+              </label>
               <input
+                id="login-email"
                 type="email"
                 name="email"
                 autoComplete="username"
@@ -173,13 +120,19 @@ export default function LoginGestao() {
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 required
-                style={styles.input}
+                className="w-full bg-white text-slate-800 placeholder:text-slate-500 px-4 py-3.5 rounded-[10px] border border-[#82b981] text-base transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0e5a0e] focus-visible:ring-offset-1 focus-visible:border-[#0e5a0e] disabled:opacity-60 disabled:cursor-not-allowed"
               />
             </div>
 
-            <div style={styles.inputGroup}>
-              <label style={styles.label}>Senha:</label>
+            <div className="flex flex-col mb-3 sm:mb-4">
+              <label
+                htmlFor="login-senha"
+                className="text-[#0e5a0e] font-bold text-sm sm:text-base mb-1.5"
+              >
+                Senha:
+              </label>
               <input
+                id="login-senha"
                 type="password"
                 name="senha"
                 autoComplete="current-password"
@@ -187,165 +140,47 @@ export default function LoginGestao() {
                 value={senha}
                 onChange={(e) => setSenha(e.target.value)}
                 required
-                style={styles.input}
+                className="w-full bg-white text-slate-800 placeholder:text-slate-500 px-4 py-3.5 rounded-[10px] border border-[#82b981] text-base transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0e5a0e] focus-visible:ring-offset-1 focus-visible:border-[#0e5a0e] disabled:opacity-60 disabled:cursor-not-allowed"
               />
             </div>
 
-            <div style={styles.checkboxRow}>
-              <label style={styles.checkboxLabel}>
+            <div className="flex items-center justify-start mb-5 sm:mb-6">
+              <label
+                htmlFor="login-lembrar"
+                className="inline-flex items-center gap-2.5 min-h-[44px] text-sm font-bold text-[#0e5a0e] cursor-pointer select-none"
+              >
                 <input
+                  id="login-lembrar"
                   type="checkbox"
                   checked={lembrar}
                   onChange={(e) => setLembrar(e.target.checked)}
-                  style={styles.checkbox}
+                  className="w-4 h-4 rounded accent-[#0e5a0e] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0e5a0e] focus-visible:ring-offset-2"
                 />
                 Lembrar de mim
               </label>
             </div>
 
-            <button type="submit" disabled={loading} style={styles.btnPrimary}>
+            <button
+              type="submit"
+              disabled={loading}
+              className="w-full min-h-[48px] bg-[#044d00] hover:bg-[#033a00] active:bg-[#022b00] text-white rounded-[10px] px-4 py-3.5 text-base sm:text-lg font-bold transition-colors cursor-pointer mb-4 sm:mb-5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0e5a0e] focus-visible:ring-offset-2 disabled:opacity-60 disabled:cursor-not-allowed"
+            >
               {loading ? 'Entrando...' : 'Entrar'}
             </button>
           </form>
 
-          <div style={styles.forgotPassContainer}>
-            <span style={styles.forgotText}>Esqueceu a senha? </span>
+          <div className="text-center text-sm sm:text-[15px] text-[#0e5a0e]">
+            <span>Esqueceu a senha? </span>
             <button
               type="button"
               onClick={() => navigate('/recuperar-senha')}
-              style={styles.linkBtn}
+              className="inline-flex items-center min-h-[44px] px-1 text-[#0e5a0e] hover:text-[#044d00] font-bold underline rounded cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0e5a0e] focus-visible:ring-offset-2"
             >
               Redefinir Senha
             </button>
           </div>
         </div>
-      </div>
+      </main>
     </div>
   );
 }
-
-const styles: { [key: string]: React.CSSProperties } = {
-  // Cartão translúcido: separa o texto do desenho do prédio no fundo.
-  gestaoBox: {
-    width: '100%',
-    boxSizing: 'border-box',
-    textAlign: 'left',
-    background: 'rgba(255, 255, 255, 0.88)',
-    backdropFilter: 'blur(6px)',
-    borderLeft: '5px solid #30a838',
-    borderRadius: '16px',
-    padding: '14px 18px',
-    boxShadow: '0 8px 24px rgba(15, 23, 42, 0.12)',
-  },
-  gestaoTitle: {
-    color: '#0e5a0e',
-    fontSize: '22px',
-    fontWeight: 800,
-    letterSpacing: '-0.3px',
-    margin: '0 0 6px 0',
-  },
-  gestaoSubtitle: {
-    color: '#334155',
-    fontSize: '14px',
-    fontWeight: 500,
-    lineHeight: 1.6,
-    margin: 0,
-  },
-  cardTitle: {
-    color: '#0e5a0e',
-    fontSize: '32px',
-    fontWeight: 'bold',
-    textAlign: 'center',
-    margin: '0 0 8px 0',
-  },
-  cardSubtitle: {
-    color: '#777777',
-    fontSize: '16px',
-    textAlign: 'center',
-    margin: '0 0 36px 0',
-  },
-  errorAlert: {
-    backgroundColor: '#ffebe9',
-    color: '#c0392b',
-    padding: '12px',
-    borderRadius: '10px',
-    fontSize: '14px',
-    marginBottom: '20px',
-    textAlign: 'center',
-  },
-  form: {
-    display: 'flex',
-    flexDirection: 'column',
-  },
-  inputGroup: {
-    display: 'flex',
-    flexDirection: 'column',
-    marginBottom: '22px',
-  },
-  label: {
-    color: '#0e5a0e',
-    fontWeight: 'bold',
-    fontSize: '16px',
-    marginBottom: '8px',
-  },
-  input: {
-    backgroundColor: '#ffffff',
-    color: '#333333',
-    padding: '16px 18px',
-    borderRadius: '10px',
-    border: '1px solid #82b981',
-    fontSize: '16px',
-    outline: 'none',
-    boxSizing: 'border-box',
-    width: '100%',
-  },
-  checkboxRow: {
-    display: 'flex',
-    justifyContent: 'flex-end',
-    marginBottom: '30px',
-  },
-  checkboxLabel: {
-    fontSize: '14px',
-    color: '#0e5a0e',
-    fontWeight: 'bold',
-    display: 'flex',
-    alignItems: 'center',
-    cursor: 'pointer',
-  },
-  checkbox: {
-    marginRight: '8px',
-    width: '16px',
-    height: '16px',
-    accentColor: '#0e5a0e',
-  },
-  btnPrimary: {
-    backgroundColor: '#044d00',
-    color: '#ffffff',
-    border: 'none',
-    borderRadius: '10px',
-    padding: '18px',
-    fontSize: '18px',
-    fontWeight: 'bold',
-    cursor: 'pointer',
-    width: '100%',
-    marginBottom: '24px',
-  },
-  forgotPassContainer: {
-    textAlign: 'center',
-    marginBottom: '32px',
-    fontSize: '15px',
-  },
-  forgotText: {
-    color: '#0e5a0e',
-  },
-  linkBtn: {
-    background: 'none',
-    border: 'none',
-    color: '#0e5a0e',
-    fontWeight: 'bold',
-    cursor: 'pointer',
-    textDecoration: 'underline',
-    padding: 0,
-    fontSize: '15px',
-  },
-};

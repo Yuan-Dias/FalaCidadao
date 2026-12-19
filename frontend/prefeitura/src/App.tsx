@@ -7,11 +7,13 @@ import PostagensGestor from './pages/Postagens_gestor';
 import RelatoriosGestor from './pages/Relatorios_gestor';
 import PerfilGestor from './pages/Perfil_gestor';
 import RotaProtegida from './RotaProtegida';
+import ToastContainer from './components/ToastContainer';
 
 
 export default function App() {
   return (
     <BrowserRouter>
+      <ToastContainer />
       <Routes>
         {/* Redirecionamento Inicial e Autenticação */}
         <Route path="/" element={<Navigate to="/login" replace />} />

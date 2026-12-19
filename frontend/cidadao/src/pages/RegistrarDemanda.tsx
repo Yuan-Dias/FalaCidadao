@@ -6,6 +6,7 @@ import { uploadService } from '../services/uploadService.js';
 import { toastService } from '../services/toast.js';
 import { SeletorLocalizacao, type LocalizacaoConfirmada } from '../components/SeletorLocalizacao.js';
 import { CameraWebcam } from '../components/CameraWebcam.js';
+import { selecionarAlvoFocoLocalizacao } from '../utils/validacaoEnvio.js';
 
 const classeBotaoFoto =
   'w-full h-[76px] border-2 border-dashed border-slate-200 bg-slate-50 hover:bg-slate-100/70 rounded-xl flex flex-col items-center justify-center gap-1 text-slate-700 active:bg-slate-100 transition-colors cursor-pointer focus:outline-none focus:ring-2 focus:ring-[#288C4E] focus:ring-offset-1';
@@ -25,6 +26,15 @@ export default function RegistrarDemanda() {
 
   // Localização consolidada confirmada pelo componente SeletorLocalizacao
   const [localizacao, setLocalizacao] = useState<LocalizacaoConfirmada | null>(null);
+  const [localizacaoPendente, setLocalizacaoPendente] = useState(false);
+  const [erroLocalizacao, setErroLocalizacao] = useState<string | null>(null);
+
+  const handlePendenciaLocalizacaoChange = useCallback((pendente: boolean) => {
+    setLocalizacaoPendente(pendente);
+    if (!pendente) {
+      setErroLocalizacao(null);
+    }
+  }, []);
 
   const [enviando, setEnviando] = useState(false);
   const [erroCpf, setErroCpf] = useState<string | null>(null);
@@ -133,6 +143,21 @@ export default function RegistrarDemanda() {
 
     if (!descricao.trim()) {
       toastService.warning('Descreva o problema ou solicitação.');
+      return;
+    }
+
+    if (localizacaoPendente) {
+      setErroLocalizacao(
+        'Confirme a localização antes de enviar: revise o endereço ou o ponto no mapa e clique em "Confirmar localização" ou "Confirmar endereço" (ou "Cancelar" para descartar).'
+      );
+      const botaoConfirmar = document.getElementById('btn-confirmar-localizacao') as HTMLButtonElement | null;
+      const campoBusca = document.getElementById('seletor-endereco-busca') as HTMLInputElement | null;
+      const alvo = selecionarAlvoFocoLocalizacao<HTMLElement & { disabled?: boolean }>(
+        botaoConfirmar,
+        campoBusca
+      );
+      alvo?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      alvo?.focus();
       return;
     }
 
@@ -252,8 +277,16 @@ export default function RegistrarDemanda() {
           {/* Seletor Unificado de Localização (Autocomplete, GPS e Mapa Interativo) */}
           <SeletorLocalizacao
             valorInicial={localizacao}
-            onConfirmar={(loc) => setLocalizacao(loc)}
-            onRemover={() => setLocalizacao(null)}
+            onConfirmar={(loc) => {
+              setLocalizacao(loc);
+              setErroLocalizacao(null);
+            }}
+            onRemover={() => {
+              setLocalizacao(null);
+              setErroLocalizacao(null);
+            }}
+            onPendenciaChange={handlePendenciaLocalizacaoChange}
+            alertaPendencia={erroLocalizacao}
             desabilitado={enviando}
           />
 

@@ -1,8 +1,14 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Layout } from '../Layout';
+import { ConfirmDialog } from '../components/ConfirmDialog';
 import { apiFetch } from '../services/sessao';
 import { descreverPerfil, usePerfil } from '../RotaProtegida';
+import {
+  criarConfirmacaoPostagem,
+  criarTravaExecucao,
+  type ConfiguracaoConfirmacao,
+} from '../utils/confirmacoes';
 
 // Formato devolvido por GET /api/admin/postagens.
 interface Postagem {
@@ -54,6 +60,22 @@ export const Postagens_gestor: React.FC = () => {
   const [fotoNova, setFotoNova] = useState<string | null | undefined>(undefined);
   const [fotoPreview, setFotoPreview] = useState<string | null>(null);
   const [enviandoFoto, setEnviandoFoto] = useState(false);
+  const [confirmacaoPendente, setConfirmacaoPendente] = useState<{
+    editandoId: string | null;
+    config: ConfiguracaoConfirmacao;
+  } | null>(null);
+  const [restaurarFocoModal, setRestaurarFocoModal] = useState(true);
+  const travaSalvamentoRef = useRef(criarTravaExecucao());
+
+  // Controle visual de alternância Lista <-> Editor em mobile/tablet (< 1024px)
+  const [visaoMobile, setVisaoMobile] = useState<'lista' | 'editor'>('lista');
+  const topoConteudoRef = useRef<HTMLDivElement | null>(null);
+  const painelEditorRef = useRef<HTMLDivElement | null>(null);
+  const botaoVoltarListaRef = useRef<HTMLButtonElement | null>(null);
+  const botaoNovaPostagemRef = useRef<HTMLButtonElement | null>(null);
+  const botaoContinuarRascunhoRef = useRef<HTMLButtonElement | null>(null);
+  const cardRefs = useRef<Record<string, HTMLDivElement | null>>({});
+  const rafFocoRef = useRef<number | null>(null);
 
   // Número da busca mais recente: resposta de busca antiga é descartada.
   const ultimaBusca = useRef(0);
@@ -101,6 +123,63 @@ export const Postagens_gestor: React.FC = () => {
       });
   }, []);
 
+  useEffect(() => {
+    return () => {
+      if (rafFocoRef.current !== null) {
+        cancelAnimationFrame(rafFocoRef.current);
+      }
+    };
+  }, []);
+
+  const agendarAcaoFrame = (acao: () => void) => {
+    if (rafFocoRef.current !== null) {
+      cancelAnimationFrame(rafFocoRef.current);
+    }
+    rafFocoRef.current = requestAnimationFrame(() => {
+      rafFocoRef.current = null;
+      acao();
+    });
+  };
+
+  const ehMobileOuTablet = () =>
+    typeof window !== 'undefined' && !window.matchMedia('(min-width: 1024px)').matches;
+
+  const abrirEditorMobile = () => {
+    if (!ehMobileOuTablet()) return;
+    setVisaoMobile('editor');
+    agendarAcaoFrame(() => {
+      painelEditorRef.current?.scrollIntoView({ behavior: 'auto', block: 'start' });
+      const botaoVoltar = botaoVoltarListaRef.current;
+      if (botaoVoltar && !botaoVoltar.disabled && botaoVoltar.offsetParent !== null) {
+        botaoVoltar.focus();
+      }
+    });
+  };
+
+  const voltarParaLista = () => {
+    const idAnterior = editandoId;
+    setVisaoMobile('lista');
+    agendarAcaoFrame(() => {
+      const cardAnterior = idAnterior ? cardRefs.current[idAnterior] : null;
+      if (cardAnterior && cardAnterior.isConnected && cardAnterior.offsetParent !== null) {
+        cardAnterior.scrollIntoView({ behavior: 'auto', block: 'nearest' });
+        cardAnterior.focus();
+        return;
+      }
+      const botaoContinuar = botaoContinuarRascunhoRef.current;
+      if (botaoContinuar && !botaoContinuar.disabled && botaoContinuar.offsetParent !== null) {
+        botaoContinuar.scrollIntoView({ behavior: 'auto', block: 'nearest' });
+        botaoContinuar.focus();
+        return;
+      }
+      const botaoNova = botaoNovaPostagemRef.current;
+      if (botaoNova && !botaoNova.disabled && botaoNova.offsetParent !== null) {
+        botaoNova.scrollIntoView({ behavior: 'auto', block: 'nearest' });
+        botaoNova.focus();
+      }
+    });
+  };
+
   const limpar = () => {
     setEditandoId(null);
     setTitulo('');
@@ -120,6 +199,7 @@ export const Postagens_gestor: React.FC = () => {
     setFotoPreview(p.fotoUrl ?? null);
     setFotoNova(undefined);
     setMensagem(null);
+    abrirEditorMobile();
   };
 
   // Envia a foto na hora da escolha; o caminho devolvido vai junto ao salvar a postagem.
@@ -149,37 +229,67 @@ export const Postagens_gestor: React.FC = () => {
     setFotoNova(null);
   };
 
-  const salvar = async () => {
+  const salvar = () => {
     if (!titulo.trim() || !conteudo.trim()) {
       setMensagem({ tipo: 'erro', texto: 'Preencha o título e o conteúdo.' });
       return;
     }
-    const acao = editandoId ? 'salvar as alterações desta postagem' : 'publicar esta postagem para todos os cidadãos';
-    if (!window.confirm(`Deseja ${acao}?`)) return;
-    setSalvando(true);
-    setMensagem(null);
-    try {
-      const r = await apiFetch(editandoId ? `/api/admin/postagens/${editandoId}` : '/api/admin/postagens', {
-        method: editandoId ? 'PUT' : 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          titulo: titulo.trim(),
-          conteudo: conteudo.trim(),
-          protocolo: protocolo.trim() || null,
-          // undefined some do JSON: a foto atual é mantida.
-          foto: fotoNova,
-        }),
-      });
-      const c = await r.json().catch(() => null);
-      if (!r.ok) throw new Error(c?.erro ?? 'Não foi possível salvar a postagem.');
-      limpar();
-      setMensagem({ tipo: 'ok', texto: editandoId ? 'Postagem atualizada.' : 'Postagem publicada.' });
-      carregar(null);
-    } catch (e) {
-      setMensagem({ tipo: 'erro', texto: e instanceof Error ? e.message : 'Não foi possível salvar a postagem.' });
-    } finally {
-      setSalvando(false);
-    }
+    if (enviandoFoto || travaSalvamentoRef.current.executando()) return;
+    setRestaurarFocoModal(true);
+    setConfirmacaoPendente({
+      editandoId,
+      config: criarConfirmacaoPostagem({ modo: editandoId ? 'editar' : 'criar' }),
+    });
+  };
+
+  const confirmarSalvamento = async () => {
+    const pendente = confirmacaoPendente;
+    if (!pendente || enviandoFoto) return;
+
+    await travaSalvamentoRef.current.executar(async () => {
+      const idEdicao = pendente.editandoId;
+      setSalvando(true);
+      setMensagem(null);
+      try {
+        const r = await apiFetch(idEdicao ? `/api/admin/postagens/${idEdicao}` : '/api/admin/postagens', {
+          method: idEdicao ? 'PUT' : 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            titulo: titulo.trim(),
+            conteudo: conteudo.trim(),
+            protocolo: protocolo.trim() || null,
+            // undefined some do JSON: a foto atual é mantida.
+            foto: fotoNova,
+          }),
+        });
+        const c = await r.json().catch(() => null);
+        if (!r.ok) throw new Error(c?.erro ?? 'Não foi possível salvar a postagem.');
+        limpar();
+        setMensagem({ tipo: 'ok', texto: idEdicao ? 'Postagem atualizada.' : 'Postagem publicada.' });
+        carregar(null);
+        if (ehMobileOuTablet()) {
+          setRestaurarFocoModal(false);
+          setConfirmacaoPendente(null);
+          setVisaoMobile('lista');
+          agendarAcaoFrame(() => {
+            topoConteudoRef.current?.scrollIntoView({ behavior: 'auto', block: 'start' });
+            const botaoNova = botaoNovaPostagemRef.current;
+            if (botaoNova && !botaoNova.disabled && botaoNova.offsetParent !== null) {
+              botaoNova.focus();
+            }
+          });
+        } else {
+          setRestaurarFocoModal(true);
+          setConfirmacaoPendente(null);
+        }
+      } catch (e) {
+        setMensagem({ tipo: 'erro', texto: e instanceof Error ? e.message : 'Não foi possível salvar a postagem.' });
+        setRestaurarFocoModal(true);
+        setConfirmacaoPendente(null);
+      } finally {
+        setSalvando(false);
+      }
+    });
   };
 
   // Postagem antiga ligada a demanda que não está (ou não está mais) concluída: mantém a opção visível.
@@ -191,23 +301,27 @@ export const Postagens_gestor: React.FC = () => {
     (p) => !termo || [p.titulo, p.conteudo, p.protocolo ?? ''].some((t) => t.toLowerCase().includes(termo))
   );
 
+  const temRascunho = Boolean(
+    editandoId || titulo.trim() || conteudo.trim() || protocolo || fotoPreview || fotoNova !== undefined
+  );
+
   const campo =
     'w-full bg-white border border-slate-300 rounded-lg p-2.5 text-xs text-slate-900 font-bold outline-none focus:ring-2 focus:ring-[#30a838]';
 
   return (
     <Layout>
-      <div className="space-y-5 font-sans">
+      <div ref={topoConteudoRef} className="space-y-5 font-sans">
         {/* CABEÇALHO DA PÁGINA */}
-        <header className="flex justify-between items-center bg-white p-5 rounded-xl border border-slate-300 shadow-sm">
-          <div>
-            <h1 className="text-2xl font-black text-slate-900">Postagens</h1>
+        <header className="flex flex-col sm:flex-row sm:justify-between sm:items-center gap-4 bg-white p-4 sm:p-5 rounded-xl border border-slate-300 shadow-sm">
+          <div className="min-w-0">
+            <h1 className="text-xl sm:text-2xl font-black text-slate-900 break-words">Postagens</h1>
             <p className="text-xs font-semibold text-slate-500">
               Crie uma nova postagem para compartilhar com a população
             </p>
           </div>
 
-          <div className="flex items-center gap-6">
-            <div className="relative cursor-pointer">
+          <div className="flex items-center justify-between sm:justify-end gap-4 sm:gap-6 pt-3 border-t border-slate-100 sm:pt-0 sm:border-t-0 sm:shrink-0 min-w-0 max-w-full">
+            <div className="relative cursor-pointer shrink-0" aria-hidden="true">
               <div className="p-2 bg-slate-100 rounded-full text-slate-600 hover:bg-slate-200 transition-colors">
                 <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth="2">
                   <path strokeLinecap="round" strokeLinejoin="round" d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9" />
@@ -218,23 +332,25 @@ export const Postagens_gestor: React.FC = () => {
               </span>
             </div>
 
-            <div
+            <button
+              type="button"
               onClick={() => navigate('/perfil-gestor')}
-              className="flex items-center gap-3 border-l border-slate-200 pl-6 cursor-pointer hover:opacity-80 transition-opacity"
+              aria-label={`Acessar perfil de ${perfil.nome ?? perfil.email}, ${descreverPerfil(perfil)}`}
+              className="flex items-center gap-3 sm:border-l sm:border-slate-200 sm:pl-6 py-1 px-1 rounded-lg min-w-0 max-w-full text-left cursor-pointer hover:opacity-80 transition-opacity focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#15803d] focus-visible:ring-offset-2"
             >
-              <div className="w-9 h-9 rounded-full bg-slate-200 flex items-center justify-center text-slate-600 font-bold">
-                <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth="2">
+              <span className="w-9 h-9 rounded-full bg-slate-200 flex items-center justify-center text-slate-600 font-bold shrink-0">
+                <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth="2" aria-hidden="true">
                   <path strokeLinecap="round" strokeLinejoin="round" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
                 </svg>
-              </div>
-              <div className="text-left">
-                <p className="text-xs font-bold text-slate-900">{perfil.nome ?? perfil.email}</p>
-                <p className="text-[11px] font-medium text-slate-500">{descreverPerfil(perfil)}</p>
-              </div>
-              <svg className="w-4 h-4 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth="2">
+              </span>
+              <span className="text-left min-w-0">
+                <span className="block text-xs font-bold text-slate-900 truncate">{perfil.nome ?? perfil.email}</span>
+                <span className="block text-[11px] font-medium text-slate-500 truncate">{descreverPerfil(perfil)}</span>
+              </span>
+              <svg className="w-4 h-4 text-slate-400 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth="2" aria-hidden="true">
                 <path strokeLinecap="round" strokeLinejoin="round" d="M19 9l-7 7-7-7" />
               </svg>
-            </div>
+            </button>
           </div>
         </header>
 
@@ -249,7 +365,7 @@ export const Postagens_gestor: React.FC = () => {
             }`}
           >
             <span>{mensagem.texto}</span>
-            <button onClick={() => setMensagem(null)} aria-label="Fechar aviso" className="text-slate-500 hover:text-black">
+            <button type="button" onClick={() => setMensagem(null)} aria-label="Fechar aviso" className="text-slate-500 hover:text-black rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#15803d] focus-visible:ring-offset-1">
               ✕
             </button>
           </div>
@@ -257,13 +373,29 @@ export const Postagens_gestor: React.FC = () => {
 
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
           {/* COLUNA ESQUERDA: LISTA DE POSTAGENS */}
-          <div className="lg:col-span-5 space-y-3">
+          <div className={`lg:col-span-5 space-y-3 ${visaoMobile === 'editor' ? 'hidden lg:block' : 'block'}`}>
             <button
-              onClick={limpar}
-              className="w-full bg-[#30a838] hover:bg-[#25822b] text-white font-black text-sm py-3 rounded-xl transition-colors shadow-sm flex items-center justify-center gap-2"
+              ref={botaoNovaPostagemRef}
+              type="button"
+              onClick={() => {
+                limpar();
+                abrirEditorMobile();
+              }}
+              className="w-full bg-[#30a838] hover:bg-[#25822b] text-white font-black text-sm py-3 rounded-xl transition-colors shadow-sm flex items-center justify-center gap-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#15803d] focus-visible:ring-offset-2"
             >
               <span>+ Nova postagem</span>
             </button>
+
+            {temRascunho && (
+              <button
+                ref={botaoContinuarRascunhoRef}
+                type="button"
+                onClick={abrirEditorMobile}
+                className="lg:hidden w-full min-h-[44px] border border-[#30a838] bg-[#eaf6eb] hover:bg-[#e1f3e3] text-[#15803d] font-extrabold text-xs py-2.5 px-4 rounded-xl transition-colors shadow-sm flex items-center justify-center gap-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#15803d] focus-visible:ring-offset-2"
+              >
+                <span>Continuar edição em andamento</span>
+              </button>
+            )}
 
             <div className="relative">
               <input
@@ -272,9 +404,9 @@ export const Postagens_gestor: React.FC = () => {
                 placeholder="Buscar por título, conteúdo ou protocolo..."
                 value={busca}
                 onChange={(e) => setBusca(e.target.value)}
-                className="w-full bg-white border border-slate-300 rounded-xl px-4 py-2 text-xs text-slate-900 placeholder-slate-400 outline-none focus:ring-2 focus:ring-[#30a838] pr-9 font-bold"
+                className="w-full bg-white border border-slate-300 rounded-xl px-4 py-2 text-xs text-slate-900 placeholder-slate-600 outline-none focus:ring-2 focus:ring-[#30a838] pr-9 font-bold"
               />
-              <svg className="w-4 h-4 text-slate-500 absolute right-3 top-2.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth="2">
+              <svg className="w-4 h-4 text-slate-500 absolute right-3 top-2.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth="2" aria-hidden="true">
                 <path strokeLinecap="round" strokeLinejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
               </svg>
             </div>
@@ -283,12 +415,15 @@ export const Postagens_gestor: React.FC = () => {
               Exibindo: <strong className="text-slate-900">{filtradas.length}</strong>
             </div>
 
-            <div className="space-y-3 max-h-[780px] overflow-y-auto pr-1">
+            <div className="space-y-3 lg:max-h-[780px] lg:overflow-y-auto lg:pr-1">
               {filtradas.map((item) => {
                 const isSelected = editandoId === item.id;
                 return (
                   <div
                     key={item.id}
+                    ref={(el) => {
+                      cardRefs.current[item.id] = el;
+                    }}
                     role="button"
                     tabIndex={0}
                     aria-pressed={isSelected}
@@ -310,12 +445,12 @@ export const Postagens_gestor: React.FC = () => {
                       {item.protocolo ? (
                         <span className="font-extrabold text-[#30a838] text-xs">{item.protocolo}</span>
                       ) : (
-                        <span className="text-[10px] uppercase font-bold text-slate-500 bg-slate-100 px-2 py-0.5 rounded">
+                        <span className="text-[10px] uppercase font-bold text-slate-700 bg-slate-100 px-2 py-0.5 rounded">
                           Aviso geral
                         </span>
                       )}
-                      <span className="text-[10px] text-slate-400 font-semibold flex items-center gap-1">
-                        <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth="2">
+                      <span className="text-[10px] text-slate-600 font-semibold flex items-center gap-1">
+                        <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth="2" aria-hidden="true">
                           <path strokeLinecap="round" strokeLinejoin="round" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
                         </svg>
                         {formatarData(item.data_publicacao)}
@@ -334,7 +469,7 @@ export const Postagens_gestor: React.FC = () => {
               {erro && (
                 <div role="alert" className="text-center text-xs text-rose-700 font-bold py-4 space-y-1">
                   <p>{erro}</p>
-                  <button onClick={() => carregar(postagens.length ? proximo : null)} className="underline">
+                  <button type="button" onClick={() => carregar(postagens.length ? proximo : null)} className="underline rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#15803d] focus-visible:ring-offset-2">
                     Tentar novamente
                   </button>
                 </div>
@@ -343,8 +478,9 @@ export const Postagens_gestor: React.FC = () => {
 
             {proximo && !carregando && !erro && (
               <button
+                type="button"
                 onClick={() => carregar(proximo)}
-                className="w-full border border-slate-300 bg-white hover:bg-slate-50 text-slate-900 font-bold text-xs py-2 rounded-xl"
+                className="w-full border border-slate-300 bg-white hover:bg-slate-50 text-slate-900 font-bold text-xs py-2 rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#15803d] focus-visible:ring-offset-2"
               >
                 Carregar mais
               </button>
@@ -352,7 +488,27 @@ export const Postagens_gestor: React.FC = () => {
           </div>
 
           {/* COLUNA DIREITA: FORMULÁRIO */}
-          <div className="lg:col-span-7 bg-white rounded-xl border border-slate-300 p-6 shadow-sm space-y-6">
+          <div
+            ref={painelEditorRef}
+            tabIndex={-1}
+            className={`lg:col-span-7 bg-white rounded-xl border border-slate-300 p-4 sm:p-6 shadow-sm space-y-6 outline-none ${
+              visaoMobile === 'lista' ? 'hidden lg:block' : 'block'
+            }`}
+          >
+            <div className="flex items-center lg:hidden border-b border-slate-100 pb-3">
+              <button
+                ref={botaoVoltarListaRef}
+                type="button"
+                onClick={voltarParaLista}
+                className="min-h-[44px] text-[#1d4ed8] hover:text-blue-800 text-xs font-extrabold flex items-center gap-1.5 transition-colors rounded px-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#15803d] focus-visible:ring-offset-2"
+              >
+                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth="2.5" aria-hidden="true">
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M10 19l-7-7m0 0l7-7m-7 7h18" />
+                </svg>
+                <span>Voltar para a lista</span>
+              </button>
+            </div>
+
             <h2 className="text-xl font-black text-slate-900 text-center tracking-tight">
               {editandoId ? 'Editar postagem' : 'Nova postagem'}
             </h2>
@@ -372,7 +528,7 @@ export const Postagens_gestor: React.FC = () => {
                   onChange={(e) => setTitulo(e.target.value)}
                   className={campo}
                 />
-                <span className="block text-right text-[10px] text-slate-400 font-bold mt-0.5">
+                <span className="block text-right text-[10px] text-slate-600 font-bold mt-0.5">
                   {titulo.length}/{LIMITE_TITULO}
                 </span>
               </div>
@@ -430,7 +586,7 @@ export const Postagens_gestor: React.FC = () => {
                   onChange={(e) => setConteudo(e.target.value)}
                   className={`${campo} resize-y font-semibold`}
                 />
-                <span className="block text-right text-[10px] text-slate-400 font-bold mt-0.5">
+                <span className="block text-right text-[10px] text-slate-600 font-bold mt-0.5">
                   {conteudo.length}/{LIMITE_CONTEUDO}
                 </span>
               </div>
@@ -442,8 +598,8 @@ export const Postagens_gestor: React.FC = () => {
               {fotoPreview ? (
                 <div className="space-y-2">
                   <img src={fotoPreview} alt="Prévia da foto da postagem" className="w-full max-h-64 object-cover rounded-lg border border-slate-300" />
-                  <div className="flex gap-2">
-                    <label className="border border-slate-400 hover:bg-slate-50 text-slate-900 font-extrabold text-xs px-4 py-2 rounded-lg cursor-pointer">
+                  <div className="flex flex-wrap gap-2">
+                    <label className="inline-flex items-center border border-slate-400 hover:bg-slate-50 text-slate-900 font-extrabold text-xs px-4 py-2 rounded-lg cursor-pointer focus-within:ring-2 focus-within:ring-[#15803d] focus-within:ring-offset-2">
                       Trocar foto
                       <input type="file" accept="image/jpeg,image/png,image/webp" onChange={escolherFoto} disabled={enviandoFoto || salvando} className="sr-only" />
                     </label>
@@ -451,16 +607,16 @@ export const Postagens_gestor: React.FC = () => {
                       type="button"
                       onClick={removerFoto}
                       disabled={enviandoFoto || salvando}
-                      className="border border-rose-300 text-rose-600 hover:bg-rose-50 font-extrabold text-xs px-4 py-2 rounded-lg disabled:opacity-50"
+                      className="border border-rose-300 text-rose-600 hover:bg-rose-50 font-extrabold text-xs px-4 py-2 rounded-lg disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#15803d] focus-visible:ring-offset-2"
                     >
                       Remover foto
                     </button>
                   </div>
                 </div>
               ) : (
-                <label className="border-2 border-dashed border-[#a2e0a7] bg-[#eaf6eb] hover:bg-[#e1f3e3] p-5 rounded-xl flex flex-col items-center justify-center cursor-pointer transition-colors text-center">
+                <label className="border-2 border-dashed border-[#a2e0a7] bg-[#eaf6eb] hover:bg-[#e1f3e3] p-5 rounded-xl flex flex-col items-center justify-center cursor-pointer transition-colors text-center focus-within:ring-2 focus-within:ring-[#15803d] focus-within:ring-offset-2">
                   <span className="text-xs font-black text-[#2e9d36]">{enviandoFoto ? 'Enviando foto...' : 'Escolher foto'}</span>
-                  <span className="text-[10px] text-slate-500 font-bold mt-1">JPG, PNG ou WEBP, até 10 MB. Ex.: a foto da obra concluída.</span>
+                  <span className="text-[10px] text-slate-700 font-bold mt-1">JPG, PNG ou WEBP, até 10 MB. Ex.: a foto da obra concluída.</span>
                   <input
                     type="file"
                     accept="image/jpeg,image/png,image/webp"
@@ -484,12 +640,12 @@ export const Postagens_gestor: React.FC = () => {
               </div>
             </div>
 
-            <div className="pt-2 flex items-center justify-end gap-3 text-xs">
+            <div className="pt-2 flex flex-wrap items-center justify-end gap-3 text-xs">
               <button
                 type="button"
                 onClick={limpar}
                 disabled={salvando || enviandoFoto}
-                className="border border-slate-400 hover:bg-slate-50 text-slate-900 font-extrabold px-5 py-2.5 rounded-lg transition-colors shadow-sm disabled:opacity-50"
+                className="border border-slate-400 hover:bg-slate-50 text-slate-900 font-extrabold px-5 py-2.5 rounded-lg transition-colors shadow-sm disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#15803d] focus-visible:ring-offset-2"
               >
                 Cancelar
               </button>
@@ -497,9 +653,9 @@ export const Postagens_gestor: React.FC = () => {
                 type="button"
                 onClick={salvar}
                 disabled={salvando || enviandoFoto}
-                className="bg-[#30a838] hover:bg-[#25822b] text-white font-black px-6 py-2.5 rounded-lg transition-colors shadow-sm flex items-center gap-2 disabled:opacity-50"
+                className="bg-[#30a838] hover:bg-[#25822b] text-white font-black px-6 py-2.5 rounded-lg transition-colors shadow-sm flex items-center gap-2 disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#15803d] focus-visible:ring-offset-2"
               >
-                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth="2.5">
+                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth="2.5" aria-hidden="true">
                   <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
                 </svg>
                 <span>{salvando ? 'Salvando...' : editandoId ? 'Salvar alterações' : 'Publicar postagem'}</span>
@@ -508,6 +664,26 @@ export const Postagens_gestor: React.FC = () => {
           </div>
         </div>
       </div>
+      <ConfirmDialog
+        aberto={confirmacaoPendente !== null}
+        titulo={confirmacaoPendente?.config.titulo ?? ''}
+        descricao={confirmacaoPendente?.config.descricao ?? ''}
+        textoConfirmar={confirmacaoPendente?.config.textoConfirmar ?? 'Confirmar'}
+        textoCancelar={confirmacaoPendente?.config.textoCancelar ?? 'Cancelar'}
+        textoCarregando={confirmacaoPendente?.config.textoCarregando ?? 'Salvando...'}
+        variante={confirmacaoPendente?.config.variante ?? 'primario'}
+        role={confirmacaoPendente?.config.role ?? 'dialog'}
+        carregando={salvando}
+        restaurarFocoAoFechar={restaurarFocoModal}
+        fallbackFocoRef={painelEditorRef}
+        onConfirmar={confirmarSalvamento}
+        onCancelar={() => {
+          if (!salvando) {
+            setRestaurarFocoModal(true);
+            setConfirmacaoPendente(null);
+          }
+        }}
+      />
     </Layout>
   );
 };

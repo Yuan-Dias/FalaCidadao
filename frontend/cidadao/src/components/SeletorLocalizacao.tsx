@@ -12,6 +12,7 @@ import {
   type SugestaoEndereco,
 } from '../services/geocodificacaoService.js';
 import { toastService } from '../services/toast.js';
+import { possuiLocalizacaoPendente } from '../utils/validacaoEnvio.js';
 
 function criarIconeMarcador(arrastando: boolean = false): L.DivIcon {
   const { html, tamanho } = gerarHtmlMarcadorCidadao(arrastando);
@@ -37,6 +38,8 @@ export interface SeletorLocalizacaoProps {
   valorInicial?: LocalizacaoConfirmada | null;
   onConfirmar: (localizacao: LocalizacaoConfirmada) => void;
   onRemover: () => void;
+  onPendenciaChange?: (pendente: boolean) => void;
+  alertaPendencia?: string | null;
   desabilitado?: boolean;
 }
 
@@ -44,6 +47,8 @@ export const SeletorLocalizacao: React.FC<SeletorLocalizacaoProps> = ({
   valorInicial = null,
   onConfirmar,
   onRemover,
+  onPendenciaChange,
+  alertaPendencia = null,
   desabilitado = false,
 }) => {
   // Estado consolidado confirmado
@@ -255,6 +260,17 @@ export const SeletorLocalizacao: React.FC<SeletorLocalizacaoProps> = ({
       atualizarCirculoPrecisao(pontoAtivo.lat, pontoAtivo.lon, accuracyAtiva);
     }
   }, [modoEdicao, pontoAtivo, accuracyAtiva, inicializarMapa, atualizarCirculoPrecisao]);
+
+  // Informa ao formulário pai quando há localização preenchida aguardando confirmação explícita
+  const localizacaoPendente = possuiLocalizacaoPendente({
+    modoEdicao,
+    buscaTexto,
+    pontoAtivo,
+  });
+
+  useEffect(() => {
+    onPendenciaChange?.(localizacaoPendente);
+  }, [localizacaoPendente, onPendenciaChange]);
 
   // Limpeza de recursos Leaflet e concorrência ao desmontar
   useEffect(() => {
@@ -585,13 +601,37 @@ export const SeletorLocalizacao: React.FC<SeletorLocalizacaoProps> = ({
   // RENDERIZAÇÃO: MODO EDIÇÃO E BUSCA (UNIFICADO)
   // ---------------------------------------------------------------------------
   return (
-    <div className="flex flex-col gap-2.5 w-full">
+    <div id="seletor-localizacao-container" className="flex flex-col gap-2.5 w-full">
       <div className="flex items-center justify-between">
         <label htmlFor="seletor-endereco-busca" className="text-[13px] font-bold text-[#0B2341]">
           Onde aconteceu?
         </label>
         <span className="text-[11px] font-medium text-gray-400">Opcional</span>
       </div>
+
+      {alertaPendencia && localizacaoPendente && (
+        <div
+          id="alerta-confirmacao-localizacao"
+          role="alert"
+          className="bg-amber-50 border border-amber-300 rounded-xl p-3 flex items-start gap-2.5 text-amber-900"
+        >
+          <svg
+            className="w-4 h-4 text-amber-700 flex-shrink-0 mt-0.5"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            viewBox="0 0 24 24"
+            aria-hidden="true"
+          >
+            <path
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              d="M12 9v3.75m-9.303 3.376c-.866 1.5.217 3.374 1.948 3.374h14.71c1.73 0 2.813-1.874 1.948-3.374L13.949 3.378c-.866-1.5-3.032-1.5-3.898 0L2.697 16.126zM12 15.75h.007v.008H12v-.008z"
+            />
+          </svg>
+          <p className="text-[12px] font-medium leading-snug">{alertaPendencia}</p>
+        </div>
+      )}
 
       {/* Campo de pesquisa com autocomplete */}
       <div className="relative w-full" ref={dropdownContainerRef}>
@@ -607,6 +647,8 @@ export const SeletorLocalizacao: React.FC<SeletorLocalizacaoProps> = ({
             placeholder="Digite o endereço, rua ou ponto de referência..."
             disabled={desabilitado}
             autoComplete="off"
+            aria-invalid={Boolean(alertaPendencia && localizacaoPendente)}
+            aria-describedby={alertaPendencia && localizacaoPendente ? 'alerta-confirmacao-localizacao' : undefined}
             className="w-full h-[48px] border border-gray-200 rounded-xl pl-10 pr-9 text-[14px] text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-[#288C4E] focus:ring-offset-1 focus:border-[#288C4E] transition-colors"
           />
           <svg className="w-4 h-4 text-slate-400 absolute left-3.5 pointer-events-none" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
@@ -737,7 +779,13 @@ export const SeletorLocalizacao: React.FC<SeletorLocalizacaoProps> = ({
           />
 
           {/* Card de Confirmação */}
-          <div className="bg-white border border-emerald-200 rounded-lg p-2.5 flex flex-col gap-2 shadow-xs mt-1">
+          <div
+            className={`bg-white rounded-lg p-2.5 flex flex-col gap-2 shadow-xs mt-1 border transition-colors ${
+              alertaPendencia && localizacaoPendente
+                ? 'border-amber-400 ring-2 ring-amber-200'
+                : 'border-emerald-200'
+            }`}
+          >
             <div className="flex flex-col">
               <span className="text-[11px] font-bold text-slate-700">O local marcado no mapa está correto?</span>
               <span className="text-[12px] font-semibold text-[#0B2341] truncate mt-0.5">
@@ -753,10 +801,12 @@ export const SeletorLocalizacao: React.FC<SeletorLocalizacaoProps> = ({
 
             <div className="flex items-center gap-2 mt-1">
               <button
+                id="btn-confirmar-localizacao"
                 type="button"
                 onClick={handleConfirmar}
                 disabled={geocodificandoReverso}
-                className="flex-1 h-[36px] bg-[#288C4E] hover:bg-[#1e6b3b] text-white text-[12px] font-bold rounded-lg transition-colors cursor-pointer flex items-center justify-center gap-1.5 shadow-2xs disabled:opacity-50 disabled:cursor-wait"
+                aria-describedby={alertaPendencia && localizacaoPendente ? 'alerta-confirmacao-localizacao' : undefined}
+                className="flex-1 h-[36px] bg-[#288C4E] hover:bg-[#1e6b3b] text-white text-[12px] font-bold rounded-lg transition-colors cursor-pointer flex items-center justify-center gap-1.5 shadow-2xs disabled:opacity-50 disabled:cursor-wait focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#288C4E] focus-visible:ring-offset-2"
               >
                 <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="2.5" viewBox="0 0 24 24">
                   <path strokeLinecap="round" strokeLinejoin="round" d="M4.5 12.75l6 6 9-13.5" />
@@ -778,7 +828,13 @@ export const SeletorLocalizacao: React.FC<SeletorLocalizacaoProps> = ({
 
       {/* Card de Confirmação de Endereço Textual Manual (quando não há coordenadas no mapa) */}
       {!pontoAtivo && buscaTexto.trim().length > 0 && (
-        <div className="bg-white border border-slate-200 rounded-xl p-3 flex flex-col gap-2 shadow-2xs mt-1 animate-fadeIn">
+        <div
+          className={`bg-white rounded-xl p-3 flex flex-col gap-2 shadow-2xs mt-1 animate-fadeIn border transition-colors ${
+            alertaPendencia && localizacaoPendente
+              ? 'border-amber-400 ring-2 ring-amber-200'
+              : 'border-slate-200'
+          }`}
+        >
           <div className="flex flex-col">
             <span className="text-[11px] font-bold text-slate-700">Confirmar endereço informado:</span>
             <span className="text-[13px] font-semibold text-[#0B2341] break-words mt-0.5">
@@ -791,10 +847,12 @@ export const SeletorLocalizacao: React.FC<SeletorLocalizacaoProps> = ({
 
           <div className="flex items-center gap-2 mt-1">
             <button
+              id="btn-confirmar-localizacao"
               type="button"
               onClick={handleConfirmar}
               disabled={geocodificandoReverso}
-              className="flex-1 h-[36px] bg-[#288C4E] hover:bg-[#1e6b3b] text-white text-[12px] font-bold rounded-lg transition-colors cursor-pointer flex items-center justify-center gap-1.5 shadow-2xs disabled:opacity-50 disabled:cursor-wait"
+              aria-describedby={alertaPendencia && localizacaoPendente ? 'alerta-confirmacao-localizacao' : undefined}
+              className="flex-1 h-[36px] bg-[#288C4E] hover:bg-[#1e6b3b] text-white text-[12px] font-bold rounded-lg transition-colors cursor-pointer flex items-center justify-center gap-1.5 shadow-2xs disabled:opacity-50 disabled:cursor-wait focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#288C4E] focus-visible:ring-offset-2"
             >
               <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="2.5" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" d="M4.5 12.75l6 6 9-13.5" />

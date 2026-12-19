@@ -18,12 +18,12 @@ interface DemandaRecente {
 
 const corStatus = (status: DemandaStatus) =>
   status === 'PENDENTE'
-    ? 'bg-amber-50 text-amber-600 border-amber-200'
+    ? 'bg-amber-50 text-amber-800 border-amber-200'
     : status === 'CONCLUIDA'
     ? 'bg-emerald-50 text-emerald-600 border-emerald-200'
     : status === 'CANCELADA'
     ? 'bg-slate-100 text-slate-600 border-slate-200'
-    : 'bg-sky-50 text-sky-600 border-sky-200';
+    : 'bg-sky-50 text-sky-800 border-sky-200';
 
 export const Home_gestor: React.FC = () => {
   const navigate = useNavigate();
@@ -165,14 +165,14 @@ export const Home_gestor: React.FC = () => {
     <Layout>
       <div className="space-y-6">
         {/* Cabeçalho superior da página */}
-        <header className="flex justify-between items-center bg-white p-6 rounded-xl border border-slate-200 shadow-sm">
-          <div>
-            <h1 className="text-2xl font-bold text-slate-900">Bem-vindo, {perfil.nome ?? 'Gestor'}!</h1>
+        <header className="flex flex-col sm:flex-row sm:justify-between sm:items-center gap-4 bg-white p-4 sm:p-6 rounded-xl border border-slate-200 shadow-sm">
+          <div className="min-w-0">
+            <h1 className="text-xl sm:text-2xl font-bold text-slate-900 break-words">Bem-vindo, {perfil.nome ?? 'Gestor'}!</h1>
             <p className="text-sm text-slate-500">Visão geral das demandas do seu setor</p>
           </div>
 
-          <div className="flex items-center gap-6">
-            <div className="relative cursor-pointer">
+          <div className="flex items-center justify-between sm:justify-end gap-4 sm:gap-6 pt-3 border-t border-slate-100 sm:pt-0 sm:border-t-0 sm:shrink-0 min-w-0 max-w-full">
+            <div className="relative cursor-pointer shrink-0" aria-hidden="true">
               <div className="p-2 bg-slate-100 rounded-full text-slate-600 hover:bg-slate-200 transition-colors">
                 <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth="2">
                   <path strokeLinecap="round" strokeLinejoin="round" d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9" />
@@ -183,27 +183,32 @@ export const Home_gestor: React.FC = () => {
               </span>
             </div>
 
-            <div className="flex items-center gap-3 border-l border-slate-200 pl-6 cursor-pointer" onClick={() => navigate('/perfil-gestor')}>
-              <div className="w-10 h-10 rounded-full bg-slate-200 flex items-center justify-center text-slate-600 font-bold">
-                <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth="2">
+            <button
+              type="button"
+              onClick={() => navigate('/perfil-gestor')}
+              aria-label={`Acessar perfil de ${perfil.nome ?? perfil.email}, ${descreverPerfil(perfil)}`}
+              className="flex items-center gap-3 sm:border-l sm:border-slate-200 sm:pl-6 py-1 px-1 rounded-lg min-w-0 max-w-full text-left cursor-pointer hover:opacity-80 transition-opacity focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#15803d] focus-visible:ring-offset-2"
+            >
+              <span className="w-10 h-10 rounded-full bg-slate-200 flex items-center justify-center text-slate-600 font-bold shrink-0">
+                <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth="2" aria-hidden="true">
                   <path strokeLinecap="round" strokeLinejoin="round" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
                 </svg>
-              </div>
-              <div className="text-left">
-                <p className="text-sm font-semibold text-slate-800">{perfil.nome ?? perfil.email}</p>
-                <p className="text-xs text-slate-500">{descreverPerfil(perfil)}</p>
-              </div>
-              <svg className="w-4 h-4 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth="2">
+              </span>
+              <span className="text-left min-w-0">
+                <span className="block text-sm font-semibold text-slate-800 truncate">{perfil.nome ?? perfil.email}</span>
+                <span className="block text-xs text-slate-500 truncate">{descreverPerfil(perfil)}</span>
+              </span>
+              <svg className="w-4 h-4 text-slate-400 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth="2" aria-hidden="true">
                 <path strokeLinecap="round" strokeLinejoin="round" d="M19 9l-7 7-7-7" />
               </svg>
-            </div>
+            </button>
           </div>
         </header>
 
         {(erro || erroLista) && (
           <div role="alert" className="bg-rose-50 border border-rose-200 text-rose-700 text-sm font-semibold p-4 rounded-xl flex items-center justify-between gap-3">
             <span>{erro || erroLista}</span>
-            <button onClick={() => { setErro(''); setErroLista(''); setTentativa((t) => t + 1); }} className="underline font-bold">
+            <button type="button" onClick={() => { setErro(''); setErroLista(''); setTentativa((t) => t + 1); }} className="underline font-bold rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#15803d] focus-visible:ring-offset-2">
               Tentar novamente
             </button>
           </div>
@@ -214,14 +219,14 @@ export const Home_gestor: React.FC = () => {
           {cards.map((c) => (
             <div key={c.titulo} className="bg-white p-5 rounded-xl border border-slate-200 flex items-center gap-4 shadow-sm">
               <div className={`w-12 h-12 rounded-full ${c.cor} flex items-center justify-center text-white flex-shrink-0 shadow-sm`}>
-                <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth="2">
+                <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth="2" aria-hidden="true">
                   <path strokeLinecap="round" strokeLinejoin="round" d={c.icone} />
                 </svg>
               </div>
               <div>
                 <span className="text-3xl font-extrabold text-slate-900">{c.valor}</span>
                 <p className="text-xs font-bold text-slate-700">{c.titulo}</p>
-                <p className="text-xs text-slate-400">{c.sub}</p>
+                <p className="text-xs text-slate-600">{c.sub}</p>
               </div>
             </div>
           ))}
@@ -231,32 +236,32 @@ export const Home_gestor: React.FC = () => {
         <div className={`grid grid-cols-1 gap-5 md:grid-cols-2 ${ehGestor ? 'xl:grid-cols-3' : ''}`}>
           {ehGestor && (
             <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
-              <h3 className="text-sm font-bold text-slate-800 mb-4">Demandas por setor</h3>
+              <h2 className="text-sm font-bold text-slate-800 mb-4">Demandas por setor</h2>
               {dashboard ? (
                 <div className="flex items-center justify-between gap-4">
                   {rosca(setorGrafico)}
-                  {setorGrafico.length ? legenda(setorGrafico) : <p className="text-xs text-slate-400">Nenhuma demanda no período.</p>}
+                  {setorGrafico.length ? legenda(setorGrafico) : <p className="text-xs text-slate-600">Nenhuma demanda no período.</p>}
                 </div>
               ) : (
-                <p role="status" className="text-xs text-slate-400">{erro ? '—' : 'Carregando...'}</p>
+                <p role="status" className="text-xs text-slate-600">{erro ? '—' : 'Carregando...'}</p>
               )}
             </div>
           )}
 
           <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
-            <h3 className="text-sm font-bold text-slate-800 mb-4">Demandas por status</h3>
+            <h2 className="text-sm font-bold text-slate-800 mb-4">Demandas por status</h2>
             {dashboard ? (
               <div className="flex items-center justify-between gap-4">
                 {rosca(statusGrafico)}
                 {legenda(statusGrafico)}
               </div>
             ) : (
-              <p role="status" className="text-xs text-slate-400">{erro ? '—' : 'Carregando...'}</p>
+              <p role="status" className="text-xs text-slate-600">{erro ? '—' : 'Carregando...'}</p>
             )}
           </div>
 
           <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
-            <h3 className="text-sm font-bold text-slate-800 mb-4">Demandas por bairro</h3>
+            <h2 className="text-sm font-bold text-slate-800 mb-4">Demandas por bairro</h2>
             {dashboard ? (
               bairroGrafico.length ? (
                 <div className="space-y-2 text-xs">
@@ -273,10 +278,10 @@ export const Home_gestor: React.FC = () => {
                   ))}
                 </div>
               ) : (
-                <p className="text-xs text-slate-400">Nenhuma demanda no período.</p>
+                <p className="text-xs text-slate-600">Nenhuma demanda no período.</p>
               )
             ) : (
-              <p role="status" className="text-xs text-slate-400">{erro ? '—' : 'Carregando...'}</p>
+              <p role="status" className="text-xs text-slate-600">{erro ? '—' : 'Carregando...'}</p>
             )}
           </div>
         </div>
@@ -284,7 +289,7 @@ export const Home_gestor: React.FC = () => {
         {/* Filtros */}
         <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm space-y-4">
           <div className="flex items-center gap-2 text-slate-800 font-bold text-sm">
-            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth="2">
+            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth="2" aria-hidden="true">
               <path strokeLinecap="round" strokeLinejoin="round" d="M3 4a1 1 0 011-1h16a1 1 0 011 1v2.586a1 1 0 01-.293.707l-6.414 6.414a1 1 0 00-.293.707V17l-4 4v-6.586a1 1 0 00-.293-.707L3.293 7.293A1 1 0 013 6.586V4z" />
             </svg>
             <span>Filtrar demandas</span>
@@ -344,17 +349,19 @@ export const Home_gestor: React.FC = () => {
 
             <div className="flex items-center gap-3 ml-auto">
               <button
+                type="button"
                 onClick={handleAplicarFiltros}
-                className="bg-[#22c55e] hover:bg-emerald-600 text-white font-medium text-xs px-5 py-2 rounded-lg transition-all shadow-sm"
+                className="bg-[#22c55e] hover:bg-emerald-600 text-white font-medium text-xs px-5 py-2 rounded-lg transition-all shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#15803d] focus-visible:ring-offset-2"
               >
                 Aplicar filtros
               </button>
               <button
+                type="button"
                 onClick={handleLimparFiltros}
-                className="border border-slate-300 hover:bg-slate-50 text-slate-700 font-medium text-xs px-4 py-2 rounded-lg transition-all flex items-center gap-1.5"
+                className="border border-slate-300 hover:bg-slate-50 text-slate-700 font-medium text-xs px-4 py-2 rounded-lg transition-all flex items-center gap-1.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#15803d] focus-visible:ring-offset-2"
               >
                 <span>Limpar filtros</span>
-                <svg className="w-3.5 h-3.5 text-slate-500" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth="2">
+                <svg className="w-3.5 h-3.5 text-slate-500" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth="2" aria-hidden="true">
                   <path strokeLinecap="round" strokeLinejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
                 </svg>
               </button>
@@ -365,28 +372,28 @@ export const Home_gestor: React.FC = () => {
         {/* Tabela de Demandas Recentes */}
         <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
           <div className="p-5 border-b border-slate-200">
-            <h3 className="text-sm font-bold text-slate-800">
+            <h2 className="text-sm font-bold text-slate-800">
               {ehGestor ? 'Demandas recentes' : 'Demandas recentes do seu setor'}
-            </h3>
+            </h2>
           </div>
 
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs text-slate-600">
               <thead className="bg-slate-50 text-slate-700 font-bold border-b border-slate-200">
                 <tr>
-                  <th className="p-4">Protocolo</th>
-                  <th className="p-4">Descrição</th>
-                  <th className="p-4">Setor</th>
-                  <th className="p-4">Endereço</th>
-                  <th className="p-4">Data</th>
-                  <th className="p-4">Status</th>
-                  <th className="p-4 text-center">Abrir</th>
+                  <th scope="col" className="p-4">Protocolo</th>
+                  <th scope="col" className="p-4">Descrição</th>
+                  <th scope="col" className="p-4">Setor</th>
+                  <th scope="col" className="p-4">Endereço</th>
+                  <th scope="col" className="p-4">Data</th>
+                  <th scope="col" className="p-4">Status</th>
+                  <th scope="col" className="p-4 text-center">Abrir</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-200">
                 {recentes === null ? (
                   <tr>
-                    <td colSpan={7} className="p-6 text-center text-slate-400">{erroLista ? '—' : 'Carregando...'}</td>
+                    <td colSpan={7} className="p-6 text-center text-slate-600">{erroLista ? '—' : <span role="status">Carregando...</span>}</td>
                   </tr>
                 ) : recentes.length > 0 ? (
                   recentes.map((item) => (
@@ -403,11 +410,12 @@ export const Home_gestor: React.FC = () => {
                       </td>
                       <td className="p-4 text-center">
                         <button
+                          type="button"
                           onClick={() => navigate(`/demandas-gestor?id=${encodeURIComponent(item.id)}`)}
                           aria-label={`Abrir demanda ${item.protocolo}`}
-                          className="p-1.5 text-slate-600 border border-slate-200 rounded-lg hover:bg-slate-100 transition-colors inline-flex items-center justify-center"
+                          className="p-1.5 text-slate-600 border border-slate-200 rounded-lg hover:bg-slate-100 transition-colors inline-flex items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#15803d] focus-visible:ring-offset-1"
                         >
-                          <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth="2">
+                          <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth="2" aria-hidden="true">
                             <path strokeLinecap="round" strokeLinejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
                             <path strokeLinecap="round" strokeLinejoin="round" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
                           </svg>
@@ -417,7 +425,7 @@ export const Home_gestor: React.FC = () => {
                   ))
                 ) : (
                   <tr>
-                    <td colSpan={7} className="p-6 text-center text-slate-400">
+                    <td colSpan={7} className="p-6 text-center text-slate-600">
                       Nenhuma demanda encontrada com os filtros selecionados.
                     </td>
                   </tr>
@@ -427,7 +435,7 @@ export const Home_gestor: React.FC = () => {
           </div>
 
           <div className="p-4 border-t border-slate-200 flex flex-wrap items-center justify-between gap-4 text-xs text-slate-500">
-            <button onClick={() => navigate('/demandas-gestor')} className="text-sky-600 hover:underline font-semibold">
+            <button type="button" onClick={() => navigate('/demandas-gestor')} className="text-sky-700 hover:underline font-semibold rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#15803d] focus-visible:ring-offset-2">
               Ver todas as demandas
             </button>
 
@@ -435,7 +443,7 @@ export const Home_gestor: React.FC = () => {
               aria-label="Quantidade de demandas recentes"
               value={itensPorPagina}
               onChange={(e) => setItensPorPagina(Number(e.target.value))}
-              className="bg-white border border-slate-300 rounded-lg px-2 py-1 text-slate-700 outline-none"
+              className="bg-white border border-slate-300 rounded-lg px-2 py-1 text-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#15803d] focus-visible:ring-offset-1"
             >
               <option value={5}>5 recentes</option>
               <option value={10}>10 recentes</option>

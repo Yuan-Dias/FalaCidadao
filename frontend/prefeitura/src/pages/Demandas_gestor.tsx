@@ -80,6 +80,15 @@ export const Demandas_gestor: React.FC = () => {
   // Demanda aberta pela Home (?id=...): selecionada assim que a busca dela responder.
   const [searchParams, setSearchParams] = useSearchParams();
   const abrirId = useRef(searchParams.get('id'));
+  const [visaoMobile, setVisaoMobile] = useState<'lista' | 'detalhe'>(() =>
+    searchParams.get('id') ? 'detalhe' : 'lista'
+  );
+  const painelDetalheRef = useRef<HTMLDivElement | null>(null);
+  const botaoVoltarListaRef = useRef<HTMLButtonElement | null>(null);
+  const botaoModoListaRef = useRef<HTMLButtonElement | null>(null);
+  const botaoModoMapaRef = useRef<HTMLButtonElement | null>(null);
+  const cardRefs = useRef<Record<string, HTMLDivElement | null>>({});
+  const rafFocoRef = useRef<number | null>(null);
   const [aviso, setAviso] = useState('');
   // Ações (P12)
   const [novoStatus, setNovoStatus] = useState('');
@@ -144,15 +153,80 @@ export const Demandas_gestor: React.FC = () => {
   }, []);
 
   useEffect(() => {
+    return () => {
+      if (rafFocoRef.current !== null) {
+        cancelAnimationFrame(rafFocoRef.current);
+      }
+    };
+  }, []);
+
+  const agendarAcaoFrame = (acao: () => void) => {
+    if (rafFocoRef.current !== null) {
+      cancelAnimationFrame(rafFocoRef.current);
+    }
+    rafFocoRef.current = requestAnimationFrame(() => {
+      rafFocoRef.current = null;
+      acao();
+    });
+  };
+
+  const ehMobileOuTablet = () =>
+    typeof window !== 'undefined' && !window.matchMedia('(min-width: 1024px)').matches;
+
+  const abrirDetalheDemanda = (item: Demanda) => {
+    setSelecionada(item);
+    if (ehMobileOuTablet()) {
+      setVisaoMobile('detalhe');
+      agendarAcaoFrame(() => {
+        painelDetalheRef.current?.scrollIntoView({ behavior: 'auto', block: 'start' });
+        botaoVoltarListaRef.current?.focus();
+      });
+    }
+  };
+
+  const voltarParaLista = () => {
+    const idAnterior = selecionada?.id;
+    setVisaoMobile('lista');
+    agendarAcaoFrame(() => {
+      if (modoVisualizacao === 'lista') {
+        const cardAnterior = idAnterior ? cardRefs.current[idAnterior] : null;
+        if (cardAnterior && cardAnterior.isConnected && cardAnterior.offsetParent !== null) {
+          cardAnterior.scrollIntoView({ behavior: 'auto', block: 'nearest' });
+          cardAnterior.focus();
+          return;
+        }
+        const fallbackLista = botaoModoListaRef.current;
+        if (fallbackLista && !fallbackLista.disabled && fallbackLista.offsetParent !== null) {
+          fallbackLista.scrollIntoView({ behavior: 'auto', block: 'nearest' });
+          fallbackLista.focus();
+        }
+        return;
+      }
+
+      const fallbackMapa = botaoModoMapaRef.current;
+      if (fallbackMapa && !fallbackMapa.disabled && fallbackMapa.offsetParent !== null) {
+        fallbackMapa.scrollIntoView({ behavior: 'auto', block: 'nearest' });
+        fallbackMapa.focus();
+      }
+    });
+  };
+
+  useEffect(() => {
     const id = abrirId.current;
     if (!id) return;
     apiFetch(`/api/admin/demandas/${encodeURIComponent(id)}`)
       .then(async (r) => {
         const c = await r.json().catch(() => null);
         if (r.ok && c?.dados) setSelecionada(c.dados);
-        else setAviso(r.status === 403 ? 'Você não tem acesso a esta demanda.' : 'Demanda não encontrada.');
+        else {
+          setAviso(r.status === 403 ? 'Você não tem acesso a esta demanda.' : 'Demanda não encontrada.');
+          setVisaoMobile('lista');
+        }
       })
-      .catch(() => setAviso('Não foi possível abrir a demanda.'))
+      .catch(() => {
+        setAviso('Não foi possível abrir a demanda.');
+        setVisaoMobile('lista');
+      })
       .finally(() => {
         abrirId.current = null;
         setSearchParams({}, { replace: true });
@@ -193,10 +267,10 @@ export const Demandas_gestor: React.FC = () => {
   const renderBadgeStatus = (status: DemandaStatus) => {
     switch (status) {
       case 'PENDENTE':
-        return 'bg-[#fef3c7] text-[#d97706] border-[#fde68a]';
+        return 'bg-[#fef3c7] text-amber-800 border-[#fde68a]';
       case 'EM_ANALISE':
       case 'EM_ANDAMENTO':
-        return 'bg-[#e0f2fe] text-[#0284c7] border-[#93c5fd]';
+        return 'bg-[#e0f2fe] text-sky-800 border-[#93c5fd]';
       case 'CONCLUIDA':
         return 'bg-[#dcfce7] text-[#16a34a] border-[#86efac]';
       default:
@@ -293,9 +367,9 @@ export const Demandas_gestor: React.FC = () => {
     <Layout>
       <div className="space-y-5 font-sans">
         {/* CABEÇALHO */}
-        <header className="flex justify-between items-center bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
-          <div>
-            <h1 className="text-2xl font-black text-slate-900 flex items-center gap-2">
+        <header className="flex flex-col sm:flex-row sm:justify-between sm:items-center gap-4 bg-white p-4 sm:p-5 rounded-xl border border-slate-200 shadow-sm">
+          <div className="min-w-0">
+            <h1 className="text-xl sm:text-2xl font-black text-slate-900 flex flex-wrap items-center gap-x-2 gap-y-0.5 break-words">
               {perfil.tipo === 'gestor' ? (
                 <>Demandas de <span className="text-[#22c55e]">todos os setores</span></>
               ) : (
@@ -305,8 +379,8 @@ export const Demandas_gestor: React.FC = () => {
             <p className="text-xs font-medium text-slate-500">Gerencie as demandas da sua área</p>
           </div>
 
-          <div className="flex items-center gap-6">
-            <div className="relative cursor-pointer">
+          <div className="flex items-center justify-between sm:justify-end gap-4 sm:gap-6 pt-3 border-t border-slate-100 sm:pt-0 sm:border-t-0 sm:shrink-0 min-w-0 max-w-full">
+            <div className="relative cursor-pointer shrink-0" aria-hidden="true">
               <div className="p-2 bg-slate-100 rounded-full text-slate-600 hover:bg-slate-200 transition-colors">
                 <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth="2">
                   <path strokeLinecap="round" strokeLinejoin="round" d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9" />
@@ -317,23 +391,25 @@ export const Demandas_gestor: React.FC = () => {
               </span>
             </div>
 
-            <div
+            <button
+              type="button"
               onClick={() => navigate('/perfil-gestor')}
-              className="flex items-center gap-3 border-l border-slate-200 pl-6 cursor-pointer hover:opacity-80 transition-opacity"
+              aria-label={`Acessar perfil de ${perfil.nome ?? perfil.email}, ${descreverPerfil(perfil)}`}
+              className="flex items-center gap-3 sm:border-l sm:border-slate-200 sm:pl-6 py-1 px-1 rounded-lg min-w-0 max-w-full text-left cursor-pointer hover:opacity-80 transition-opacity focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#15803d] focus-visible:ring-offset-2"
             >
-              <div className="w-9 h-9 rounded-full bg-slate-200 flex items-center justify-center text-slate-600 font-bold">
-                <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth="2">
+              <span className="w-9 h-9 rounded-full bg-slate-200 flex items-center justify-center text-slate-600 font-bold shrink-0">
+                <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth="2" aria-hidden="true">
                   <path strokeLinecap="round" strokeLinejoin="round" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
                 </svg>
-              </div>
-              <div className="text-left">
-                <p className="text-xs font-bold text-slate-900">{perfil.nome ?? perfil.email}</p>
-                <p className="text-[11px] font-medium text-slate-500">{descreverPerfil(perfil)}</p>
-              </div>
-              <svg className="w-4 h-4 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth="2">
+              </span>
+              <span className="text-left min-w-0">
+                <span className="block text-xs font-bold text-slate-900 truncate">{perfil.nome ?? perfil.email}</span>
+                <span className="block text-[11px] font-medium text-slate-500 truncate">{descreverPerfil(perfil)}</span>
+              </span>
+              <svg className="w-4 h-4 text-slate-400 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth="2" aria-hidden="true">
                 <path strokeLinecap="round" strokeLinejoin="round" d="M19 9l-7 7-7-7" />
               </svg>
-            </div>
+            </button>
           </div>
         </header>
 
@@ -341,42 +417,46 @@ export const Demandas_gestor: React.FC = () => {
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
 
           {/* COLUNA DA ESQUERDA (CARDS / MAPA) */}
-          <div className="lg:col-span-5 space-y-3">
+          <div className={`lg:col-span-5 space-y-3 ${visaoMobile === 'detalhe' ? 'hidden lg:block' : 'block'}`}>
 
             {/* Alternador de Modo de Visualização */}
             <div className="flex items-center bg-slate-100 p-1 rounded-xl border border-slate-200">
               <button
+                ref={botaoModoListaRef}
                 type="button"
+                aria-pressed={modoVisualizacao === 'lista'}
                 onClick={() => setModoVisualizacao('lista')}
-                className={`flex-1 py-1.5 px-3 rounded-lg text-xs font-bold transition-all flex items-center justify-center gap-2 ${
+                className={`flex-1 py-1.5 px-3 rounded-lg text-xs font-bold transition-all flex items-center justify-center gap-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#15803d] focus-visible:ring-offset-1 ${
                   modoVisualizacao === 'lista'
                     ? 'bg-white text-slate-900 shadow-sm'
                     : 'text-slate-600 hover:text-slate-900'
                 }`}
               >
-                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth="2">
+                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth="2" aria-hidden="true">
                   <path strokeLinecap="round" strokeLinejoin="round" d="M4 6h16M4 10h16M4 14h16M4 18h16" />
                 </svg>
                 <span>Lista</span>
-                <span className="text-[10px] font-extrabold px-1.5 py-0.2 rounded-full bg-slate-200 text-slate-700">
+                <span className="text-[10px] font-extrabold px-1.5 py-0.5 rounded-full bg-slate-200 text-slate-700">
                   {demandasFiltradas.length}
                 </span>
               </button>
 
               <button
+                ref={botaoModoMapaRef}
                 type="button"
+                aria-pressed={modoVisualizacao === 'mapa'}
                 onClick={() => setModoVisualizacao('mapa')}
-                className={`flex-1 py-1.5 px-3 rounded-lg text-xs font-bold transition-all flex items-center justify-center gap-2 ${
+                className={`flex-1 py-1.5 px-3 rounded-lg text-xs font-bold transition-all flex items-center justify-center gap-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#15803d] focus-visible:ring-offset-1 ${
                   modoVisualizacao === 'mapa'
                     ? 'bg-white text-[#059669] shadow-sm'
                     : 'text-slate-600 hover:text-slate-900'
                 }`}
               >
-                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth="2">
+                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth="2" aria-hidden="true">
                   <path strokeLinecap="round" strokeLinejoin="round" d="M9 20l-5.447-2.724A1 1 0 013 16.382V5.618a1 1 0 011.447-.894L9 7m0 13l6-3m-6 3V7m6 10l4.553 2.276A1 1 0 0021 18.382V7.618a1 1 0 00-.553-.894L15 4m0 13V4m0 0L9 7" />
                 </svg>
                 <span>Mapa</span>
-                <span className="text-[10px] font-extrabold px-1.5 py-0.2 rounded-full bg-emerald-100 text-emerald-800">
+                <span className="text-[10px] font-extrabold px-1.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800">
                   {metricasLocalizacao.comLocalizacao}
                 </span>
               </button>
@@ -385,24 +465,30 @@ export const Demandas_gestor: React.FC = () => {
             {/* Pesquisa e Filtro */}
             <div className="flex items-center gap-2">
               <div className="relative flex-1">
+                <label htmlFor="demandas-busca" className="sr-only">
+                  Buscar demandas por protocolo, descrição ou endereço
+                </label>
                 <input
+                  id="demandas-busca"
                   type="text"
                   placeholder="Buscar por protocolo, descrição ou endereço..."
                   value={busca}
                   onChange={(e) => setBusca(e.target.value)}
-                  className="w-full bg-white border border-slate-300 rounded-xl px-4 py-2 text-xs text-slate-800 placeholder-slate-400 outline-none focus:ring-2 focus:ring-green-500 pr-9 font-medium"
+                  className="w-full bg-white border border-slate-300 rounded-xl px-4 py-2 text-xs text-slate-800 placeholder-slate-600 outline-none focus:ring-2 focus:ring-green-500 pr-9 font-medium"
                 />
-                <svg className="w-4 h-4 text-slate-500 absolute right-3 top-2.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth="2">
+                <svg className="w-4 h-4 text-slate-500 absolute right-3 top-2.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth="2" aria-hidden="true">
                   <path strokeLinecap="round" strokeLinejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
                 </svg>
               </div>
 
               <button
+                type="button"
                 onClick={() => setMostrarPainelFiltros(!mostrarPainelFiltros)}
                 aria-expanded={mostrarPainelFiltros}
-                className="bg-white border border-slate-300 hover:bg-slate-50 text-slate-800 px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-2 transition-colors shadow-sm"
+                aria-controls={mostrarPainelFiltros ? 'painel-filtros-demandas' : undefined}
+                className="bg-white border border-slate-300 hover:bg-slate-50 text-slate-800 px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-2 transition-colors shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#15803d] focus-visible:ring-offset-2"
               >
-                <svg className="w-4 h-4 text-slate-700" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth="2">
+                <svg className="w-4 h-4 text-slate-700" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth="2" aria-hidden="true">
                   <path strokeLinecap="round" strokeLinejoin="round" d="M3 4a1 1 0 011-1h16a1 1 0 011 1v2.586a1 1 0 01-.293.707l-6.414 6.414a1 1 0 00-.293.707V17l-4 4v-6.586a1 1 0 00-.293-.707L3.293 7.293A1 1 0 013 6.586V4z" />
                 </svg>
                 <span>Filtros</span>
@@ -411,14 +497,14 @@ export const Demandas_gestor: React.FC = () => {
 
             {/* Painel Expansível de Filtros */}
             {mostrarPainelFiltros && (
-              <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm space-y-3 text-xs">
+              <div id="painel-filtros-demandas" className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm space-y-3 text-xs">
                 <div className="grid grid-cols-2 gap-3">
                   <div>
                     <label htmlFor="filtro-status" className="block text-slate-700 font-bold mb-1">Status</label>
                     <select id="filtro-status"
                       value={statusFiltro}
                       onChange={(e) => setStatusFiltro(e.target.value)}
-                      className="w-full bg-slate-50 border border-slate-300 rounded-lg p-2 text-slate-800 outline-none font-medium"
+                      className="w-full bg-slate-50 border border-slate-300 rounded-lg p-2 text-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#15803d] focus-visible:ring-offset-1 font-medium"
                     >
                       <option value="">Todos</option>
                       {Object.values(DemandaStatus).map((s) => (
@@ -433,7 +519,7 @@ export const Demandas_gestor: React.FC = () => {
                       <select id="filtro-setor"
                         value={setorFiltro}
                         onChange={(e) => setSetorFiltro(e.target.value)}
-                        className="w-full bg-slate-50 border border-slate-300 rounded-lg p-2 text-slate-800 outline-none font-medium"
+                        className="w-full bg-slate-50 border border-slate-300 rounded-lg p-2 text-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#15803d] focus-visible:ring-offset-1 font-medium"
                       >
                         <option value="">Todos</option>
                         <option value="SEM_SETOR">Sem setor definido / Pendentes</option>
@@ -449,7 +535,7 @@ export const Demandas_gestor: React.FC = () => {
                     <select id="filtro-bairro"
                       value={bairroFiltro}
                       onChange={(e) => setBairroFiltro(e.target.value)}
-                      className="w-full bg-slate-50 border border-slate-300 rounded-lg p-2 text-slate-800 outline-none font-medium"
+                      className="w-full bg-slate-50 border border-slate-300 rounded-lg p-2 text-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#15803d] focus-visible:ring-offset-1 font-medium"
                     >
                       <option value="">Todos</option>
                       {bairrosDisponiveis.map((b) => (
@@ -466,7 +552,7 @@ export const Demandas_gestor: React.FC = () => {
                       type="date"
                       value={dataInicio}
                       onChange={(e) => setDataInicio(e.target.value)}
-                      className="w-full bg-slate-50 border border-slate-300 rounded-lg p-1.5 text-slate-800 outline-none font-medium"
+                      className="w-full bg-slate-50 border border-slate-300 rounded-lg p-1.5 text-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#15803d] focus-visible:ring-offset-1 font-medium"
                     />
                   </div>
                   <div>
@@ -475,7 +561,7 @@ export const Demandas_gestor: React.FC = () => {
                       type="date"
                       value={dataFim}
                       onChange={(e) => setDataFim(e.target.value)}
-                      className="w-full bg-slate-50 border border-slate-300 rounded-lg p-1.5 text-slate-800 outline-none font-medium"
+                      className="w-full bg-slate-50 border border-slate-300 rounded-lg p-1.5 text-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#15803d] focus-visible:ring-offset-1 font-medium"
                     />
                   </div>
                 </div>
@@ -501,11 +587,12 @@ export const Demandas_gestor: React.FC = () => {
               </div>
               {modoVisualizacao === 'lista' && (
                 <div className="flex items-center gap-1">
-                  <span className="text-slate-500 font-medium">Ordenar por:</span>
+                  <label htmlFor="demandas-ordenar" className="text-slate-500 font-medium">Ordenar por:</label>
                   <select
+                    id="demandas-ordenar"
                     value={ordenacao}
                     onChange={(e) => setOrdenacao(e.target.value as 'mais_recentes' | 'mais_antigos')}
-                    className="bg-transparent font-black text-slate-900 outline-none cursor-pointer"
+                    className="bg-transparent font-black text-slate-900 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#15803d] focus-visible:ring-offset-1 cursor-pointer"
                   >
                     <option value="mais_recentes">Mais recentes</option>
                     <option value="mais_antigos">Mais antigos</option>
@@ -521,26 +608,29 @@ export const Demandas_gestor: React.FC = () => {
             {erro && (
               <div role="alert" className="bg-rose-50 border border-rose-200 text-rose-700 text-xs font-bold p-3 rounded-xl flex items-center justify-between gap-2">
                 <span>{erro}</span>
-                <button onClick={() => carregar(demandas.length ? proximo : null)} className="underline font-black">Tentar novamente</button>
+                <button type="button" onClick={() => carregar(demandas.length ? proximo : null)} className="underline font-black rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#15803d] focus-visible:ring-offset-2">Tentar novamente</button>
               </div>
             )}
 
             {/* LISTA */}
             {modoVisualizacao === 'lista' && (
-              <div className="space-y-2.5 max-h-[610px] overflow-y-auto pr-1">
+              <div className="space-y-2.5 lg:max-h-[610px] lg:overflow-y-auto lg:pr-1">
                 {demandasFiltradas.map((item) => {
                   const isSelected = selecionada?.id === item.id;
                   return (
                     <div
                       key={item.id}
+                      ref={(el) => {
+                        cardRefs.current[item.id] = el;
+                      }}
                       role="button"
                       tabIndex={0}
                       aria-pressed={isSelected}
-                      onClick={() => setSelecionada(item)}
+                      onClick={() => abrirDetalheDemanda(item)}
                       onKeyDown={(e) => {
                         if (e.key === 'Enter' || e.key === ' ') {
                           e.preventDefault();
-                          setSelecionada(item);
+                          abrirDetalheDemanda(item);
                         }
                       }}
                       className={`p-3.5 rounded-xl border transition-all cursor-pointer relative focus:outline-none focus:ring-2 focus:ring-green-500 ${
@@ -556,7 +646,7 @@ export const Demandas_gestor: React.FC = () => {
                         </span>
                       </div>
 
-                      <h4 className="font-black text-slate-900 text-xs mb-2 leading-snug line-clamp-1">{item.descricao}</h4>
+                      <h2 className="font-black text-slate-900 text-xs mb-2 leading-snug line-clamp-1">{item.descricao}</h2>
 
                       {/* Indicadores de triagem de setor visíveis exclusivamente para gestor */}
                       {perfil.tipo === 'gestor' && (
@@ -609,7 +699,7 @@ export const Demandas_gestor: React.FC = () => {
 
                       <div className="flex items-center justify-between text-[11px] text-slate-500 font-medium">
                         <span className="flex items-center gap-1 min-w-0">
-                          <svg className="w-3.5 h-3.5 text-slate-400 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth="2">
+                          <svg className="w-3.5 h-3.5 text-slate-400 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth="2" aria-hidden="true">
                             <path strokeLinecap="round" strokeLinejoin="round" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z" />
                             <path strokeLinecap="round" strokeLinejoin="round" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z" />
                           </svg>
@@ -622,7 +712,7 @@ export const Demandas_gestor: React.FC = () => {
                           </span>
                         </span>
                         <span className="flex items-center gap-1 flex-shrink-0">
-                          <svg className="w-3.5 h-3.5 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth="2">
+                          <svg className="w-3.5 h-3.5 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth="2" aria-hidden="true">
                             <path strokeLinecap="round" strokeLinejoin="round" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
                           </svg>
                           {formatarData(item.data_criacao)}
@@ -655,7 +745,7 @@ export const Demandas_gestor: React.FC = () => {
                 <MapaDemandasGestor
                   demandas={demandasFiltradas}
                   selecionada={selecionada}
-                  onSelecionarDemanda={(d) => setSelecionada(d as Demanda)}
+                  onSelecionarDemanda={(d) => abrirDetalheDemanda(d as Demanda)}
                   altura="560px"
                 />
                 {carregando && <p role="status" className="text-center text-xs text-slate-500 font-medium py-2">Carregando mais demandas...</p>}
@@ -665,8 +755,9 @@ export const Demandas_gestor: React.FC = () => {
             {/* Carregar mais (paginação por cursor do backend) */}
             {proximo && !carregando && (
               <button
+                type="button"
                 onClick={() => carregar(proximo)}
-                className="w-full border border-slate-300 hover:bg-slate-50 text-slate-800 py-2 rounded-lg font-bold text-xs transition-colors shadow-sm"
+                className="w-full border border-slate-300 hover:bg-slate-50 text-slate-800 py-2 rounded-lg font-bold text-xs transition-colors shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#15803d] focus-visible:ring-offset-2"
               >
                 Carregar mais
               </button>
@@ -674,19 +765,52 @@ export const Demandas_gestor: React.FC = () => {
           </div>
 
           {/* COLUNA DA DIREITA (DETALHES) */}
-          <div className="lg:col-span-7 bg-white rounded-xl border border-slate-200 p-6 shadow-sm flex flex-col justify-between space-y-5">
+          <div
+            ref={painelDetalheRef}
+            className={`lg:col-span-7 bg-white rounded-xl border border-slate-200 p-4 sm:p-6 shadow-sm flex-col justify-between space-y-5 ${
+              visaoMobile === 'lista' ? 'hidden lg:flex' : 'flex'
+            }`}
+          >
             {!selecionada ? (
-              <p className="text-center text-sm text-slate-500 font-medium py-20">Selecione uma demanda para ver os detalhes.</p>
+              <div className="space-y-4">
+                <div className="flex items-center lg:hidden border-b border-slate-100 pb-3">
+                  <button
+                    ref={botaoVoltarListaRef}
+                    type="button"
+                    onClick={voltarParaLista}
+                    className="min-h-[44px] text-[#1d4ed8] hover:text-blue-800 text-xs font-extrabold flex items-center gap-1.5 transition-colors rounded px-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#15803d] focus-visible:ring-offset-2"
+                  >
+                    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth="2.5" aria-hidden="true">
+                      <path strokeLinecap="round" strokeLinejoin="round" d="M10 19l-7-7m0 0l7-7m-7 7h18" />
+                    </svg>
+                    <span>Voltar para a lista</span>
+                  </button>
+                </div>
+                <p className="text-center text-sm text-slate-500 font-medium py-20">Selecione uma demanda para ver os detalhes.</p>
+              </div>
             ) : (
               <>
                 <div className="space-y-4">
                   {/* Voltar / Protocolo / Imprimir */}
-                  <div className="flex items-center justify-between text-xs border-b border-slate-100 pb-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs border-b border-slate-100 pb-3">
                     <button
-                      onClick={() => navigate('/home-gestor')}
-                      className="text-[#1d4ed8] hover:text-blue-800 font-extrabold flex items-center gap-1.5 transition-colors"
+                      ref={botaoVoltarListaRef}
+                      type="button"
+                      onClick={voltarParaLista}
+                      className="lg:hidden min-h-[44px] text-[#1d4ed8] hover:text-blue-800 font-extrabold flex items-center gap-1.5 transition-colors rounded px-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#15803d] focus-visible:ring-offset-2"
                     >
-                      <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth="2.5">
+                      <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth="2.5" aria-hidden="true">
+                        <path strokeLinecap="round" strokeLinejoin="round" d="M10 19l-7-7m0 0l7-7m-7 7h18" />
+                      </svg>
+                      <span>Voltar para a lista</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => navigate('/home-gestor')}
+                      className="hidden lg:flex text-[#1d4ed8] hover:text-blue-800 font-extrabold items-center gap-1.5 transition-colors rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#15803d] focus-visible:ring-offset-2"
+                    >
+                      <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth="2.5" aria-hidden="true">
                         <path strokeLinecap="round" strokeLinejoin="round" d="M10 19l-7-7m0 0l7-7m-7 7h18" />
                       </svg>
                       <span>Voltar para o início</span>
@@ -697,10 +821,11 @@ export const Demandas_gestor: React.FC = () => {
                         Protocolo: <span className="text-[#059669] font-black">{selecionada.protocolo}</span>
                       </span>
                       <button
+                        type="button"
                         onClick={() => window.print()}
-                        className="border border-slate-300 hover:bg-slate-50 text-slate-800 px-3 py-1.5 rounded-lg font-bold flex items-center gap-1.5 transition-colors shadow-sm"
+                        className="border border-slate-300 hover:bg-slate-50 text-slate-800 px-3 py-1.5 rounded-lg font-bold flex items-center gap-1.5 transition-colors shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#15803d] focus-visible:ring-offset-2"
                       >
-                        <svg className="w-3.5 h-3.5 text-slate-700" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth="2">
+                        <svg className="w-3.5 h-3.5 text-slate-700" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth="2" aria-hidden="true">
                           <path strokeLinecap="round" strokeLinejoin="round" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z" />
                         </svg>
                         <span>Imprimir</span>
@@ -713,7 +838,7 @@ export const Demandas_gestor: React.FC = () => {
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       {/* Endereço textual */}
                       <div className="flex items-center gap-1.5 min-w-0">
-                        <svg className="w-4 h-4 text-slate-400 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth="2">
+                        <svg className="w-4 h-4 text-slate-400 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth="2" aria-hidden="true">
                           <path strokeLinecap="round" strokeLinejoin="round" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z" />
                           <path strokeLinecap="round" strokeLinejoin="round" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z" />
                         </svg>
@@ -721,24 +846,24 @@ export const Demandas_gestor: React.FC = () => {
                           <span className="font-semibold text-slate-700 break-words flex items-center gap-1.5">
                             {selecionada.endereco}
                             {selecionada.origem_endereco === 'geocodificacao' && (
-                              <span className="text-[10px] bg-blue-50 text-blue-700 border border-blue-200 px-1.5 py-0.2 rounded font-medium">
+                              <span className="text-[10px] bg-blue-50 text-blue-700 border border-blue-200 px-1.5 py-0.5 rounded font-medium">
                                 Geocodificado
                               </span>
                             )}
                             {selecionada.origem_endereco === 'manual' && (
-                              <span className="text-[10px] bg-slate-100 text-slate-600 border border-slate-200 px-1.5 py-0.2 rounded font-medium">
+                              <span className="text-[10px] bg-slate-100 text-slate-600 border border-slate-200 px-1.5 py-0.5 rounded font-medium">
                                 Informado pelo munícipe
                               </span>
                             )}
                           </span>
                         ) : (
-                          <span className="italic text-slate-400">Endereço textual não informado</span>
+                          <span className="italic text-slate-600">Endereço textual não informado</span>
                         )}
                       </div>
 
                       {/* Data de criação */}
                       <span className="flex items-center gap-1 text-slate-500 font-medium flex-shrink-0">
-                        <svg className="w-4 h-4 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth="2">
+                        <svg className="w-4 h-4 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth="2" aria-hidden="true">
                           <path strokeLinecap="round" strokeLinejoin="round" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
                         </svg>
                         {formatarData(selecionada.data_criacao)}
@@ -752,7 +877,7 @@ export const Demandas_gestor: React.FC = () => {
                           <span className="font-mono text-slate-600 flex items-center gap-1">
                             <strong>GPS:</strong> {selecionada.latitude.toFixed(5)}, {selecionada.longitude.toFixed(5)}
                             {typeof selecionada.accuracy === 'number' && (
-                              <span className="text-[10px] text-slate-400 font-sans">
+                              <span className="text-[10px] text-slate-600 font-sans">
                                 (±{Math.round(selecionada.accuracy)}m)
                               </span>
                             )}
@@ -762,16 +887,16 @@ export const Demandas_gestor: React.FC = () => {
                             href={`https://www.google.com/maps?q=${selecionada.latitude},${selecionada.longitude}`}
                             target="_blank"
                             rel="noopener noreferrer"
-                            className="text-[#1d4ed8] font-bold hover:underline flex items-center gap-1"
+                            className="text-[#1d4ed8] font-bold hover:underline flex items-center gap-1 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#15803d] focus-visible:ring-offset-2"
                           >
                             <span>Abrir no Google Maps</span>
-                            <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth="2">
+                            <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth="2" aria-hidden="true">
                               <path strokeLinecap="round" strokeLinejoin="round" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14" />
                             </svg>
                           </a>
                         </>
                       ) : (
-                        <span className="italic text-slate-400">Coordenadas GPS não informadas</span>
+                        <span className="italic text-slate-600">Coordenadas GPS não informadas</span>
                       )}
                     </div>
                   </div>
@@ -801,7 +926,7 @@ export const Demandas_gestor: React.FC = () => {
                   {/* Informações e Foto */}
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                     <div className="border border-slate-200 rounded-xl p-4 space-y-2.5 text-xs">
-                      <h3 className="font-extrabold text-slate-900 border-b border-slate-100 pb-2">Informações gerais</h3>
+                      <h2 className="font-extrabold text-slate-900 border-b border-slate-100 pb-2">Informações gerais</h2>
                       <div className="flex justify-between py-0.5 items-center">
                         <span className="text-slate-500 font-medium">Setor responsável</span>
                         {renderTextoSetorResponsavel(selecionada)}
@@ -819,10 +944,10 @@ export const Demandas_gestor: React.FC = () => {
                     </div>
 
                     <div className="border border-slate-200 rounded-xl p-4 space-y-3 text-xs">
-                      <h3 className="font-extrabold text-slate-900 border-b border-slate-100 pb-2">Foto enviada pelo cidadão</h3>
+                      <h2 className="font-extrabold text-slate-900 border-b border-slate-100 pb-2">Foto enviada pelo cidadão</h2>
                       {foto ? (
                         fotoQuebrada !== foto ? (
-                          <a href={foto} target="_blank" rel="noopener noreferrer">
+                          <a href={foto} target="_blank" rel="noopener noreferrer" className="block rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#15803d] focus-visible:ring-offset-2">
                             <img
                               src={foto}
                               alt="Foto da demanda"
@@ -834,21 +959,21 @@ export const Demandas_gestor: React.FC = () => {
                           <p className="text-slate-500 font-medium text-center py-4">Foto indisponível no servidor no momento.</p>
                         )
                       ) : (
-                        <p className="text-slate-400 font-medium text-center py-4">Nenhuma foto enviada.</p>
+                        <p className="text-slate-600 font-medium text-center py-4">Nenhuma foto enviada.</p>
                       )}
                     </div>
                   </div>
 
                   {/* Histórico */}
                   <div className="border border-slate-200 rounded-xl p-4 space-y-3 text-xs">
-                    <h3 className="font-extrabold text-slate-900 border-b border-slate-100 pb-2">Histórico de atualizações</h3>
+                    <h2 className="font-extrabold text-slate-900 border-b border-slate-100 pb-2">Histórico de atualizações</h2>
                     <div className="space-y-3 max-h-48 overflow-y-auto pr-1">
                       {historicoAtual === null ? (
-                        <p role="status" className="text-slate-400 font-medium">Carregando histórico...</p>
+                        <p role="status" className="text-slate-600 font-medium">Carregando histórico...</p>
                       ) : historicoAtual.itens === null ? (
                         <p role="alert" className="text-rose-600 font-medium">Não foi possível carregar o histórico.</p>
                       ) : historicoAtual.itens.length === 0 ? (
-                        <p className="text-slate-400 font-medium">Nenhum registro no histórico.</p>
+                        <p className="text-slate-600 font-medium">Nenhum registro no histórico.</p>
                       ) : (
                         historicoAtual.itens.map((h) => (
                           <div key={h.id} className="flex gap-2 relative">
@@ -875,7 +1000,7 @@ export const Demandas_gestor: React.FC = () => {
                       value={novoStatus}
                       onChange={(e) => setNovoStatus(e.target.value)}
                       disabled={salvando}
-                      className="bg-slate-50 border border-slate-300 rounded-lg p-2 text-slate-800 font-medium"
+                      className="bg-slate-50 border border-slate-300 rounded-lg p-2 text-slate-800 font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#15803d] focus-visible:ring-offset-1"
                     >
                       <option value="">Alterar status para...</option>
                       {Object.values(DemandaStatus)
@@ -885,6 +1010,7 @@ export const Demandas_gestor: React.FC = () => {
                         ))}
                     </select>
                     <button
+                      type="button"
                       disabled={salvando || !novoStatus}
                       onClick={() =>
                         atualizar(
@@ -892,16 +1018,17 @@ export const Demandas_gestor: React.FC = () => {
                           `Alterar o status da demanda ${selecionada.protocolo} para "${STATUS_LABEL[novoStatus as DemandaStatus]}"?`
                         )
                       }
-                      className="bg-[#0f172a] hover:bg-slate-800 disabled:bg-slate-300 text-white px-4 py-2 rounded-lg font-black transition-colors"
+                      className="bg-[#0f172a] hover:bg-slate-800 disabled:bg-slate-300 text-white px-4 py-2 rounded-lg font-black transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#15803d] focus-visible:ring-offset-2"
                     >
                       Salvar status
                     </button>
                     <button
+                      type="button"
                       disabled={salvando || selecionada.status === 'CONCLUIDA'}
                       onClick={() =>
                         atualizar({ status: 'CONCLUIDA' }, `Marcar a demanda ${selecionada.protocolo} como concluída?`)
                       }
-                      className="bg-[#7e22ce] hover:bg-purple-800 disabled:bg-slate-300 text-white px-4 py-2 rounded-lg font-black transition-colors"
+                      className="bg-[#7e22ce] hover:bg-purple-800 disabled:bg-slate-300 text-white px-4 py-2 rounded-lg font-black transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#15803d] focus-visible:ring-offset-2"
                     >
                       Marcar como concluída
                     </button>
@@ -915,7 +1042,7 @@ export const Demandas_gestor: React.FC = () => {
                         value={setorDestino}
                         onChange={(e) => setSetorDestino(e.target.value)}
                         disabled={salvando}
-                        className="bg-slate-50 border border-slate-300 rounded-lg p-2 text-slate-800 font-medium"
+                        className="bg-slate-50 border border-slate-300 rounded-lg p-2 text-slate-800 font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#15803d] focus-visible:ring-offset-1"
                       >
                         <option value="">Encaminhar para o setor...</option>
                         {SETORES_MUNICIPAIS.map((s) => (
@@ -923,6 +1050,7 @@ export const Demandas_gestor: React.FC = () => {
                         ))}
                       </select>
                       <button
+                        type="button"
                         disabled={salvando || !setorDestino}
                         onClick={() =>
                           atualizar(
@@ -930,7 +1058,7 @@ export const Demandas_gestor: React.FC = () => {
                             `Encaminhar a demanda ${selecionada.protocolo} para o setor "${setorDestino}"?`
                           )
                         }
-                        className="border border-slate-300 hover:bg-slate-50 disabled:text-slate-400 text-slate-800 px-4 py-2 rounded-lg font-bold transition-colors"
+                        className="border border-slate-300 hover:bg-slate-50 disabled:text-slate-400 text-slate-800 px-4 py-2 rounded-lg font-bold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#15803d] focus-visible:ring-offset-2"
                       >
                         Encaminhar
                       </button>

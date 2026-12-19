@@ -206,8 +206,22 @@ export const MapaDemandasGestor: React.FC<MapaDemandasGestorProps> = ({
       map.invalidateSize();
     }, 100);
 
+    // Observa mudanças de dimensão/visibilidade (ex.: retorno de hidden -> block em mobile/tablet
+    // ou rotação retrato/paisagem) para atualizar o mapa sem recriar a instância.
+    let resizeObserver: ResizeObserver | null = null;
+    if (typeof ResizeObserver !== 'undefined') {
+      resizeObserver = new ResizeObserver((entries) => {
+        const entry = entries[0];
+        if (entry && entry.contentRect.width > 0 && entry.contentRect.height > 0) {
+          mapInstanceRef.current?.invalidateSize();
+        }
+      });
+      resizeObserver.observe(mapContainerRef.current);
+    }
+
     return () => {
       clearTimeout(timer);
+      resizeObserver?.disconnect();
       map.remove();
       mapInstanceRef.current = null;
       markersLayerRef.current = null;
@@ -317,7 +331,7 @@ export const MapaDemandasGestor: React.FC<MapaDemandasGestorProps> = ({
   }, [selecionada?.id, demandasComCoordenadas]);
 
   return (
-    <div className={`relative w-full rounded-xl overflow-hidden border border-slate-200 shadow-sm bg-slate-50 ${className}`}>
+    <div className={`relative isolate w-full rounded-xl overflow-hidden border border-slate-200 shadow-sm bg-slate-50 ${className}`}>
       {/* Contêiner físico do Leaflet */}
       <div
         ref={mapContainerRef}
@@ -329,7 +343,7 @@ export const MapaDemandasGestor: React.FC<MapaDemandasGestorProps> = ({
 
       {/* Estado vazio quando não há nenhuma demanda com coordenadas válidas */}
       {demandasComCoordenadas.length === 0 && (
-        <div className="absolute inset-0 bg-white/90 backdrop-blur-xs flex flex-col items-center justify-center p-6 text-center z-10">
+        <div className="absolute inset-0 bg-white/90 backdrop-blur-sm flex flex-col items-center justify-center p-6 text-center z-10">
           <div className="w-12 h-12 rounded-full bg-slate-100 text-slate-400 flex items-center justify-center mb-3">
             <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth="2">
               <path strokeLinecap="round" strokeLinejoin="round" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z" />
@@ -345,7 +359,7 @@ export const MapaDemandasGestor: React.FC<MapaDemandasGestorProps> = ({
 
       {/* Legenda compacta de status flutuante no canto inferior esquerdo */}
       {demandasComCoordenadas.length > 0 && (
-        <div className="absolute bottom-6 left-3 bg-white/95 backdrop-blur-xs border border-slate-200/90 rounded-lg p-2.5 shadow-md text-[10px] text-slate-700 flex flex-col gap-1.5 z-500 pointer-events-auto">
+        <div className="absolute bottom-6 left-3 bg-white/95 backdrop-blur-sm border border-slate-200/90 rounded-lg p-2.5 shadow-md text-[10px] text-slate-700 flex flex-col gap-1.5 z-[500] pointer-events-auto">
           <span className="font-bold text-slate-900 border-b border-slate-200 pb-1 mb-0.5">Status no mapa</span>
           <div className="flex items-center gap-2">
             <span className="w-2.5 h-2.5 rounded-full bg-amber-500 border border-amber-600"></span>

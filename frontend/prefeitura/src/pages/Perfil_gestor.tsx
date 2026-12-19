@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { Layout } from '../Layout';
 import { descreverPerfil, usePerfil } from '../RotaProtegida';
 import { apiFetch, atualizarSessao, criarSessao, limparSessao } from '../services/sessao';
+import { toastService } from '../services/toast';
 
 // Fora do componente: criado uma vez só (dentro dele, seria recriado a cada letra digitada).
 const IconeOlho = ({ aberto }: { aberto: boolean }) => (
@@ -26,7 +27,7 @@ export const Perfil_gestor: React.FC = () => {
     try {
       limparSessao();
     } catch {
-      window.alert(
+      toastService.error(
         'Não foi possível encerrar sua sessão. Verifique as configurações de armazenamento do navegador.'
       );
       return;

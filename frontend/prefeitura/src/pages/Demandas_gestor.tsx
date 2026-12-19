@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { Layout } from '../Layout';
 import { apiFetch } from '../services/sessao';
+import { toastService } from '../services/toast';
 import { descreverPerfil, usePerfil } from '../RotaProtegida';
 import { DemandaStatus, STATUS_LABEL } from '../../../../shared/contracts/demandaStatus';
 import {
@@ -327,7 +328,11 @@ export const Demandas_gestor: React.FC = () => {
   };
 
   // Grava no backend (PATCH) e recarrega a demanda e o histórico: a tela mostra o que ficou salvo.
-  const atualizar = async (dados: { status?: string; setor?: string }, confirmacao: string) => {
+  const atualizar = async (
+    dados: { status?: string; setor?: string },
+    confirmacao: string,
+    mensagemSucesso: string
+  ) => {
     if (!selecionada || !window.confirm(confirmacao)) return;
     const id = selecionada.id;
     setSalvando(true);
@@ -356,6 +361,7 @@ export const Demandas_gestor: React.FC = () => {
       if (!rd.ok || !atual?.dados) throw new Error();
       setSelecionada((s) => (s?.id === id ? atual.dados : s));
       setDemandas((lista) => lista.map((d) => (d.id === id ? atual.dados : d)));
+      toastService.success(mensagemSucesso);
     } catch {
       setErroAcao({ id, msg: 'Alteração salva, mas a tela não atualizou. Recarregue a página para ver os dados novos.' });
     } finally {
@@ -917,7 +923,8 @@ export const Demandas_gestor: React.FC = () => {
                       onConfirmarSugestao={(setorSugerido) =>
                         atualizar(
                           { setor: setorSugerido },
-                          `Confirmar o setor sugerido e encaminhar a demanda ${selecionada.protocolo} para o setor "${setorSugerido}"?`
+                          `Confirmar o setor sugerido e encaminhar a demanda ${selecionada.protocolo} para o setor "${setorSugerido}"?`,
+                          `Demanda ${selecionada.protocolo} encaminhada para o setor "${setorSugerido}".`
                         )
                       }
                     />
@@ -1015,7 +1022,8 @@ export const Demandas_gestor: React.FC = () => {
                       onClick={() =>
                         atualizar(
                           { status: novoStatus },
-                          `Alterar o status da demanda ${selecionada.protocolo} para "${STATUS_LABEL[novoStatus as DemandaStatus]}"?`
+                          `Alterar o status da demanda ${selecionada.protocolo} para "${STATUS_LABEL[novoStatus as DemandaStatus]}"?`,
+                          `Status da demanda ${selecionada.protocolo} atualizado para "${STATUS_LABEL[novoStatus as DemandaStatus]}".`
                         )
                       }
                       className="bg-[#0f172a] hover:bg-slate-800 disabled:bg-slate-300 text-white px-4 py-2 rounded-lg font-black transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#15803d] focus-visible:ring-offset-2"
@@ -1026,7 +1034,11 @@ export const Demandas_gestor: React.FC = () => {
                       type="button"
                       disabled={salvando || selecionada.status === 'CONCLUIDA'}
                       onClick={() =>
-                        atualizar({ status: 'CONCLUIDA' }, `Marcar a demanda ${selecionada.protocolo} como concluída?`)
+                        atualizar(
+                          { status: 'CONCLUIDA' },
+                          `Marcar a demanda ${selecionada.protocolo} como concluída?`,
+                          `Demanda ${selecionada.protocolo} marcada como concluída.`
+                        )
                       }
                       className="bg-[#7e22ce] hover:bg-purple-800 disabled:bg-slate-300 text-white px-4 py-2 rounded-lg font-black transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#15803d] focus-visible:ring-offset-2"
                     >
@@ -1055,7 +1067,8 @@ export const Demandas_gestor: React.FC = () => {
                         onClick={() =>
                           atualizar(
                             { setor: setorDestino },
-                            `Encaminhar a demanda ${selecionada.protocolo} para o setor "${setorDestino}"?`
+                            `Encaminhar a demanda ${selecionada.protocolo} para o setor "${setorDestino}"?`,
+                            `Demanda ${selecionada.protocolo} encaminhada para o setor "${setorDestino}".`
                           )
                         }
                         className="border border-slate-300 hover:bg-slate-50 disabled:text-slate-400 text-slate-800 px-4 py-2 rounded-lg font-bold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#15803d] focus-visible:ring-offset-2"

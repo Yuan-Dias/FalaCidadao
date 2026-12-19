@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { limparSessao } from './services/sessao';
+import { toastService } from './services/toast';
 import logoBranca from './assets/logo_branca.png';
 
 interface LayoutProps {
@@ -19,7 +20,7 @@ export const Layout: React.FC<LayoutProps> = ({ children }) => {
     try {
       limparSessao();
     } catch {
-      window.alert(
+      toastService.error(
         'Não foi possível encerrar sua sessão. Verifique as configurações de armazenamento do navegador.'
       );
       return;

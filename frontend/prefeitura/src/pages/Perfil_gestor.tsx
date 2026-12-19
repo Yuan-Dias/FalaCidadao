@@ -6,7 +6,7 @@ import { apiFetch, atualizarSessao, criarSessao, limparSessao } from '../service
 
 // Fora do componente: criado uma vez só (dentro dele, seria recriado a cada letra digitada).
 const IconeOlho = ({ aberto }: { aberto: boolean }) => (
-  <svg className="w-4 h-4 text-slate-400 hover:text-slate-600" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth="2" aria-hidden="true">
+  <svg className="w-4 h-4 text-slate-600 hover:text-slate-600" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth="2" aria-hidden="true">
     {aberto ? (
       <>
         <path strokeLinecap="round" strokeLinejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
@@ -143,7 +143,7 @@ export const Perfil_gestor: React.FC = () => {
           type="button"
           onClick={alternar}
           aria-label={`${visivel ? 'Ocultar' : 'Mostrar'} ${rotulo.toLowerCase()}`}
-          className="absolute right-3 top-3"
+          className="absolute right-3 top-3 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#15803d] focus-visible:ring-offset-1"
         >
           <IconeOlho aberto={visivel} />
         </button>
@@ -155,14 +155,14 @@ export const Perfil_gestor: React.FC = () => {
     <Layout>
       <div className="space-y-5 font-sans">
         {/* CABEÇALHO */}
-        <header className="flex justify-between items-center bg-white p-5 rounded-xl border border-slate-300 shadow-sm">
-          <div>
-            <h1 className="text-2xl font-black text-slate-900">Perfil do usuário</h1>
+        <header className="flex flex-col sm:flex-row sm:justify-between sm:items-center gap-4 bg-white p-4 sm:p-5 rounded-xl border border-slate-300 shadow-sm">
+          <div className="min-w-0">
+            <h1 className="text-xl sm:text-2xl font-black text-slate-900 break-words">Perfil do usuário</h1>
             <p className="text-xs font-semibold text-slate-500">Suas informações de acesso e segurança da conta</p>
           </div>
 
-          <div className="flex items-center gap-6">
-            <div className="relative cursor-pointer">
+          <div className="flex items-center justify-between sm:justify-end gap-4 sm:gap-6 pt-3 border-t border-slate-100 sm:pt-0 sm:border-t-0 sm:shrink-0 min-w-0 max-w-full">
+            <div className="relative cursor-pointer shrink-0" aria-hidden="true">
               <div className="p-2 bg-slate-100 rounded-full text-slate-600 hover:bg-slate-200 transition-colors">
                 <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth="2">
                   <path strokeLinecap="round" strokeLinejoin="round" d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9" />
@@ -173,23 +173,25 @@ export const Perfil_gestor: React.FC = () => {
               </span>
             </div>
 
-            <div
+            <button
+              type="button"
               onClick={() => navigate('/perfil-gestor')}
-              className="flex items-center gap-3 border-l border-slate-200 pl-6 cursor-pointer hover:opacity-80 transition-opacity"
+              aria-label={`Acessar perfil de ${perfil.nome ?? perfil.email}, ${descreverPerfil(perfil)}`}
+              className="flex items-center gap-3 sm:border-l sm:border-slate-200 sm:pl-6 py-1 px-1 rounded-lg min-w-0 max-w-full text-left cursor-pointer hover:opacity-80 transition-opacity focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#15803d] focus-visible:ring-offset-2"
             >
-              <div className="w-9 h-9 rounded-full bg-slate-200 flex items-center justify-center text-slate-600 font-bold border border-slate-300">
-                <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth="2">
+              <span className="w-9 h-9 rounded-full bg-slate-200 flex items-center justify-center text-slate-600 font-bold border border-slate-300 shrink-0">
+                <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth="2" aria-hidden="true">
                   <path strokeLinecap="round" strokeLinejoin="round" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
                 </svg>
-              </div>
-              <div className="text-left">
-                <p className="text-xs font-bold text-slate-900">{perfil.nome ?? perfil.email}</p>
-                <p className="text-[11px] font-medium text-slate-500">{descreverPerfil(perfil)}</p>
-              </div>
-              <svg className="w-4 h-4 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth="2">
+              </span>
+              <span className="text-left min-w-0">
+                <span className="block text-xs font-bold text-slate-900 truncate">{perfil.nome ?? perfil.email}</span>
+                <span className="block text-[11px] font-medium text-slate-500 truncate">{descreverPerfil(perfil)}</span>
+              </span>
+              <svg className="w-4 h-4 text-slate-400 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth="2" aria-hidden="true">
                 <path strokeLinecap="round" strokeLinejoin="round" d="M19 9l-7 7-7-7" />
               </svg>
-            </div>
+            </button>
           </div>
         </header>
 
@@ -204,7 +206,7 @@ export const Perfil_gestor: React.FC = () => {
             }`}
           >
             <span>{feedback.texto}</span>
-            <button onClick={() => setFeedback(null)} aria-label="Fechar aviso" className="text-slate-500 hover:text-black">
+            <button type="button" onClick={() => setFeedback(null)} aria-label="Fechar aviso" className="text-slate-500 hover:text-black rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#15803d] focus-visible:ring-offset-1">
               ✕
             </button>
           </div>
@@ -247,7 +249,7 @@ export const Perfil_gestor: React.FC = () => {
                 <button
                   type="submit"
                   disabled={carregando}
-                  className="w-full bg-[#30a838] hover:bg-[#25822b] text-white font-black text-xs py-3 rounded-lg transition-colors shadow-sm flex items-center justify-center gap-2 mt-2 disabled:opacity-50"
+                  className="w-full bg-[#30a838] hover:bg-[#25822b] text-white font-black text-xs py-3 rounded-lg transition-colors shadow-sm flex items-center justify-center gap-2 mt-2 disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#15803d] focus-visible:ring-offset-2"
                 >
                   <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth="2" aria-hidden="true">
                     <path strokeLinecap="round" strokeLinejoin="round" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
@@ -264,8 +266,9 @@ export const Perfil_gestor: React.FC = () => {
             <div className="bg-white rounded-xl border border-slate-300 p-6 shadow-sm space-y-3">
               <h2 className="text-xs font-black text-slate-900">Ações da conta</h2>
               <button
+                type="button"
                 onClick={handleSair}
-                className="w-full flex items-center gap-3 p-2.5 rounded-lg text-rose-600 hover:bg-rose-50 transition-colors text-left text-xs font-black"
+                className="w-full flex items-center gap-3 p-2.5 rounded-lg text-rose-600 hover:bg-rose-50 transition-colors text-left text-xs font-black focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#15803d] focus-visible:ring-offset-2"
               >
                 <svg className="w-4 h-4 text-rose-600" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth="2.5" aria-hidden="true">
                   <path strokeLinecap="round" strokeLinejoin="round" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" />

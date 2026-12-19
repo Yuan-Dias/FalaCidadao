@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { solicitarRecuperacaoSenha } from '../services/authService';
 
@@ -12,19 +12,6 @@ export default function RecuperarSenha() {
   const [loading, setLoading] = useState(false);
   const [mensagemSucesso, setMensagemSucesso] = useState('');
   const [erro, setErro] = useState('');
-
-  const [isMobile, setIsMobile] = useState(
-    typeof window !== 'undefined' && window.innerWidth <= 768
-  );
-
-  useEffect(() => {
-    const handleResize = () => {
-      setIsMobile(window.innerWidth <= 768);
-    };
-
-    window.addEventListener('resize', handleResize);
-    return () => window.removeEventListener('resize', handleResize);
-  }, []);
 
   const handleRecuperarSenha = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -44,101 +31,45 @@ export default function RecuperarSenha() {
 
   return (
     <div
-      style={{
-        display: 'flex',
-        flexDirection: isMobile ? 'column' : 'row',
-        minHeight: '100vh',
-        width: '100vw',
-        backgroundImage: `url(${fundoLogin})`,
-        backgroundSize: 'cover',
-        backgroundPosition: 'center bottom',
-        backgroundRepeat: 'no-repeat',
-        fontFamily: 'Arial, sans-serif',
-        boxSizing: 'border-box',
-        overflow: 'hidden',
-      }}
+      className="min-h-screen w-full flex flex-col lg:flex-row bg-cover bg-bottom bg-no-repeat font-sans overflow-x-hidden"
+      style={{ backgroundImage: `url(${fundoLogin})` }}
     >
-      <div
-        style={{
-          flex: 1,
-          display: 'flex',
-          flexDirection: 'column',
-          alignItems: isMobile ? 'center' : 'flex-start',
-          justifyContent: isMobile ? 'center' : 'flex-start',
-          padding: isMobile ? '20px' : '40px 20px 0 80px',
-          boxSizing: 'border-box',
-        }}
-      >
-        <div
-          style={{
-            textAlign: isMobile ? 'center' : 'left',
-            maxWidth: '380px',
-            width: '100%',
-            marginTop: 0,
-            display: 'flex',
-            flexDirection: 'column',
-            alignItems: isMobile ? 'center' : 'flex-start',
-          }}
-        >
+      <div className="w-full lg:flex-1 flex flex-col items-center lg:items-start justify-center lg:justify-start px-4 pt-5 pb-2 sm:px-6 lg:pl-16 lg:pr-6 lg:pt-10">
+        <div className="w-full max-w-[380px] flex flex-col items-center lg:items-start text-center lg:text-left">
           {/* No computador, logo e cartão compactos para caberem no céu, acima do prédio do fundo. */}
           <img
             src={logoImg}
             alt="FalaCidadão"
-            style={{
-              maxWidth: isMobile ? '260px' : '190px',
-              width: '100%',
-              height: 'auto',
-              marginBottom: isMobile ? '16px' : '12px',
-            }}
+            className="w-28 sm:w-36 lg:w-48 h-auto mb-2 lg:mb-3"
           />
 
-          {!isMobile && (
-            <div style={styles.gestaoBox}>
-              <h2 style={styles.gestaoTitle}>
-                Recupere o seu acesso ao seu painel
-              </h2>
-              <p style={styles.gestaoSubtitle}>
-                Informe seu e-mail institucional e enviaremos um link para redefinir senha
-              </p>
-            </div>
-          )}
+          <div className="hidden lg:block w-full text-left bg-white/90 backdrop-blur-sm border-l-[5px] border-[#30a838] rounded-2xl px-4 py-3.5 shadow-lg">
+            <p className="text-[22px] font-extrabold text-[#0e5a0e] tracking-tight leading-snug mb-1.5">
+              Recupere o seu acesso ao seu painel
+            </p>
+            <p className="text-sm font-medium text-slate-700 leading-relaxed">
+              Informe seu e-mail institucional e enviaremos um link para redefinir senha
+            </p>
+          </div>
         </div>
       </div>
 
-      <div
-        style={{
-          flex: 1.2,
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          padding: isMobile ? '20px' : '30px 80px 30px 40px',
-          boxSizing: 'border-box',
-        }}
-      >
-        <div
-          style={{
-            backgroundColor: '#ffffff',
-            borderRadius: '32px',
-            padding: isMobile ? '32px 24px' : '40px 52px',
-            width: '100%',
-            maxWidth: '640px',
-            boxShadow: '0 15px 45px rgba(0, 0, 0, 0.08)',
-            display: 'flex',
-            flexDirection: 'column',
-            alignItems: 'center',
-            boxSizing: 'border-box',
-          }}
-        >
-          <div style={styles.iconCircle}>
+      <main className="w-full lg:flex-[1.2] flex items-center justify-center px-4 py-4 sm:px-6 lg:py-8 lg:pr-16 lg:pl-8">
+        <div className="w-full max-w-[560px] bg-white rounded-3xl px-6 py-7 sm:px-10 sm:py-9 lg:px-12 lg:py-10 shadow-xl flex flex-col items-center">
+          <div
+            className="w-16 h-16 sm:w-[76px] sm:h-[76px] rounded-full bg-[#d6ead6] flex items-center justify-center mb-4"
+            aria-hidden="true"
+          >
             <svg
-              width="40"
-              height="40"
+              width="36"
+              height="36"
               viewBox="0 0 24 24"
               fill="none"
               stroke="#0e5a0e"
               strokeWidth="1.8"
               strokeLinecap="round"
               strokeLinejoin="round"
+              aria-hidden="true"
             >
               <rect x="2" y="4" width="20" height="16" rx="2" />
               <path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7" />
@@ -147,45 +78,73 @@ export default function RecuperarSenha() {
             </svg>
           </div>
 
-          <h2 style={styles.cardTitle}>Redefinir Senha</h2>
-          <p style={styles.cardSubtitle}>
-            Digite o e-mail da sua conta institucional<br />
+          <h1 className="text-2xl sm:text-[30px] font-bold text-[#0e5a0e] text-center leading-tight mb-2">
+            Redefinir Senha
+          </h1>
+          <p className="text-sm sm:text-[15px] text-slate-600 text-center leading-relaxed mb-6">
+            Digite o e-mail da sua conta institucional
+            <br />
             Enviaremos um link para você redefinir sua senha
           </p>
 
-          {erro && <div role="alert" style={styles.errorAlert}>{erro}</div>}
-          {mensagemSucesso && <div role="status" style={styles.successAlert}>{mensagemSucesso}</div>}
+          {erro && (
+            <div
+              role="alert"
+              className="w-full bg-[#ffebe9] text-[#a93226] border border-red-200 px-3.5 py-3 rounded-[10px] text-sm font-medium mb-4 text-center"
+            >
+              {erro}
+            </div>
+          )}
+          {mensagemSucesso && (
+            <div
+              role="status"
+              className="w-full bg-[#eaf5ea] text-[#0e5a0e] border border-[#a3d3a2] px-3.5 py-3 rounded-[10px] text-sm font-medium mb-4 text-center"
+            >
+              {mensagemSucesso}
+            </div>
+          )}
 
-          <form onSubmit={handleRecuperarSenha} style={styles.form}>
-            <div style={styles.inputGroup}>
-              <label style={styles.label}>E-mail institucional:</label>
-              <div style={styles.inputWrapper}>
+          <form onSubmit={handleRecuperarSenha} className="w-full flex flex-col">
+            <div className="w-full flex flex-col mb-5">
+              <label
+                htmlFor="recup-email"
+                className="text-[#0e5a0e] font-bold text-sm sm:text-base mb-1.5"
+              >
+                E-mail institucional:
+              </label>
+              <div className="relative flex items-center w-full">
                 <svg
-                  width="22"
-                  height="22"
+                  width="20"
+                  height="20"
                   viewBox="0 0 24 24"
                   fill="none"
                   stroke="#0e5a0e"
                   strokeWidth="2"
                   strokeLinecap="round"
                   strokeLinejoin="round"
-                  style={styles.inputIcon}
+                  className="absolute left-4 pointer-events-none"
+                  aria-hidden="true"
                 >
                   <rect x="2" y="4" width="20" height="16" rx="2" />
                   <path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7" />
                 </svg>
                 <input
+                  id="recup-email"
                   type="email"
                   placeholder="Digite seu e-mail..."
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   required
-                  style={styles.input}
+                  className="w-full bg-white text-slate-800 placeholder:text-slate-500 pl-12 pr-4 py-3.5 rounded-[10px] border border-[#82b981] text-[15px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0e5a0e] focus-visible:ring-offset-1 focus-visible:border-[#0e5a0e] disabled:opacity-60 disabled:cursor-not-allowed"
                 />
               </div>
             </div>
 
-            <button type="submit" disabled={loading} style={styles.btnPrimary}>
+            <button
+              type="submit"
+              disabled={loading}
+              className="w-full min-h-[48px] bg-[#044d00] hover:bg-[#033a00] active:bg-[#022b00] text-white rounded-[10px] px-4 py-3.5 text-base font-bold flex items-center justify-center gap-2.5 mb-5 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0e5a0e] focus-visible:ring-offset-2 disabled:opacity-60 disabled:cursor-not-allowed"
+            >
               <svg
                 width="20"
                 height="20"
@@ -195,7 +154,7 @@ export default function RecuperarSenha() {
                 strokeWidth="2"
                 strokeLinecap="round"
                 strokeLinejoin="round"
-                style={{ marginRight: '10px' }}
+                aria-hidden="true"
               >
                 <line x1="22" y1="2" x2="11" y2="13" />
                 <polygon points="22 2 15 22 11 13 2 9 22 2" />
@@ -204,16 +163,16 @@ export default function RecuperarSenha() {
             </button>
           </form>
 
-          <div style={styles.dividerContainer}>
-            <div style={styles.dividerLine} />
-            <span style={styles.dividerText}>ou</span>
-            <div style={styles.dividerLine} />
+          <div className="w-full flex items-center mb-5" aria-hidden="true">
+            <div className="flex-1 h-px bg-slate-300" />
+            <span className="px-4 text-slate-600 text-sm font-medium">ou</span>
+            <div className="flex-1 h-px bg-slate-300" />
           </div>
 
           <button
             type="button"
             onClick={() => navigate('/login')}
-            style={styles.btnSecondary}
+            className="w-full min-h-[48px] bg-white hover:bg-[#edf6ed] text-[#0e5a0e] border border-[#0e5a0e] rounded-[10px] px-4 py-3 text-[15px] font-bold flex items-center justify-center gap-2 mb-5 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0e5a0e] focus-visible:ring-offset-2"
           >
             <svg
               width="20"
@@ -224,7 +183,7 @@ export default function RecuperarSenha() {
               strokeWidth="2"
               strokeLinecap="round"
               strokeLinejoin="round"
-              style={{ marginRight: '8px' }}
+              aria-hidden="true"
             >
               <line x1="19" y1="12" x2="5" y2="12" />
               <polyline points="12 19 5 12 12 5" />
@@ -232,8 +191,8 @@ export default function RecuperarSenha() {
             Voltar para o login
           </button>
 
-          <div style={styles.infoBox}>
-            <div style={styles.infoIconWrapper}>
+          <div className="w-full bg-[#edf6ed] border border-[#a3d3a2] rounded-[14px] px-4 py-3.5 sm:px-5 sm:py-4 flex items-start gap-3.5">
+            <div className="mt-0.5 flex-shrink-0" aria-hidden="true">
               <svg
                 width="24"
                 height="24"
@@ -243,215 +202,25 @@ export default function RecuperarSenha() {
                 strokeWidth="2"
                 strokeLinecap="round"
                 strokeLinejoin="round"
+                aria-hidden="true"
               >
                 <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
                 <polyline points="9 12 11 14 15 10" />
               </svg>
             </div>
-            <div style={styles.infoContent}>
-              <h4 style={styles.infoTitle}>Não recebeu o e-mail?</h4>
-              <p style={styles.infoText}>
-                Verifique sua caixa de spam ou lixo eletrônico.<br />
+            <div className="flex flex-col">
+              <h2 className="text-[15px] font-bold text-[#0e5a0e] mb-1">
+                Não recebeu o e-mail?
+              </h2>
+              <p className="text-[13px] text-slate-700 leading-relaxed">
+                Verifique sua caixa de spam ou lixo eletrônico.
+                <br />
                 O link é válido por 1 hora.
               </p>
             </div>
           </div>
         </div>
-      </div>
+      </main>
     </div>
   );
 }
-
-const styles: { [key: string]: React.CSSProperties } = {
-  // Mesmo cartão do login: separa o texto do desenho do prédio no fundo.
-  gestaoBox: {
-    width: '100%',
-    boxSizing: 'border-box',
-    textAlign: 'left',
-    background: 'rgba(255, 255, 255, 0.88)',
-    backdropFilter: 'blur(6px)',
-    borderLeft: '5px solid #30a838',
-    borderRadius: '16px',
-    padding: '14px 18px',
-    boxShadow: '0 8px 24px rgba(15, 23, 42, 0.12)',
-  },
-  gestaoTitle: {
-    color: '#0e5a0e',
-    fontSize: '22px',
-    fontWeight: 800,
-    letterSpacing: '-0.3px',
-    lineHeight: 1.25,
-    margin: '0 0 6px 0',
-  },
-  gestaoSubtitle: {
-    color: '#334155',
-    fontSize: '14px',
-    fontWeight: 500,
-    lineHeight: 1.6,
-    margin: 0,
-  },
-  iconCircle: {
-    width: '76px',
-    height: '76px',
-    borderRadius: '50%',
-    backgroundColor: '#d6ead6',
-    display: 'flex',
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: '16px',
-  },
-  cardTitle: {
-    color: '#0e5a0e',
-    fontSize: '30px',
-    fontWeight: 'bold',
-    textAlign: 'center',
-    margin: '0 0 8px 0',
-  },
-  cardSubtitle: {
-    color: '#666666',
-    fontSize: '15px',
-    textAlign: 'center',
-    lineHeight: '1.4',
-    margin: '0 0 24px 0',
-  },
-  errorAlert: {
-    backgroundColor: '#ffebe9',
-    color: '#c0392b',
-    padding: '12px',
-    borderRadius: '10px',
-    fontSize: '14px',
-    marginBottom: '16px',
-    width: '100%',
-    textAlign: 'center',
-    boxSizing: 'border-box',
-  },
-  successAlert: {
-    backgroundColor: '#eaf5ea',
-    color: '#0e5a0e',
-    padding: '12px',
-    borderRadius: '10px',
-    fontSize: '14px',
-    marginBottom: '16px',
-    width: '100%',
-    textAlign: 'center',
-    boxSizing: 'border-box',
-  },
-  form: {
-    display: 'flex',
-    flexDirection: 'column',
-    width: '100%',
-  },
-  inputGroup: {
-    display: 'flex',
-    flexDirection: 'column',
-    marginBottom: '20px',
-    width: '100%',
-  },
-  label: {
-    color: '#0e5a0e',
-    fontWeight: 'bold',
-    fontSize: '16px',
-    marginBottom: '8px',
-  },
-  inputWrapper: {
-    position: 'relative',
-    display: 'flex',
-    alignItems: 'center',
-    width: '100%',
-  },
-  inputIcon: {
-    position: 'absolute',
-    left: '16px',
-    pointerEvents: 'none',
-  },
-  input: {
-    backgroundColor: '#ffffff',
-    color: '#333333',
-    padding: '14px 14px 14px 50px',
-    borderRadius: '10px',
-    border: '1px solid #82b981',
-    fontSize: '15px',
-    outline: 'none',
-    boxSizing: 'border-box',
-    width: '100%',
-  },
-  btnPrimary: {
-    backgroundColor: '#044d00',
-    color: '#ffffff',
-    border: 'none',
-    borderRadius: '10px',
-    padding: '16px',
-    fontSize: '16px',
-    fontWeight: 'bold',
-    cursor: 'pointer',
-    width: '100%',
-    display: 'flex',
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: '20px',
-  },
-  dividerContainer: {
-    display: 'flex',
-    alignItems: 'center',
-    width: '100%',
-    marginBottom: '20px',
-  },
-  dividerLine: {
-    flex: 1,
-    height: '1px',
-    backgroundColor: '#d0d0d0',
-  },
-  dividerText: {
-    padding: '0 16px',
-    color: '#777777',
-    fontSize: '15px',
-    fontWeight: '500',
-  },
-  btnSecondary: {
-    backgroundColor: '#ffffff',
-    color: '#0e5a0e',
-    border: '1px solid #0e5a0e',
-    borderRadius: '10px',
-    padding: '14px',
-    fontSize: '15px',
-    fontWeight: 'bold',
-    cursor: 'pointer',
-    width: '100%',
-    display: 'flex',
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: '20px',
-  },
-  infoBox: {
-    backgroundColor: '#edf6ed',
-    border: '1px solid #a3d3a2',
-    borderRadius: '14px',
-    padding: '16px 20px',
-    display: 'flex',
-    alignItems: 'flex-start',
-    width: '100%',
-    boxSizing: 'border-box',
-  },
-  infoIconWrapper: {
-    marginRight: '14px',
-    marginTop: '2px',
-    display: 'flex',
-    alignItems: 'center',
-  },
-  infoContent: {
-    display: 'flex',
-    flexDirection: 'column',
-  },
-  infoTitle: {
-    color: '#0e5a0e',
-    fontSize: '15px',
-    fontWeight: 'bold',
-    margin: '0 0 4px 0',
-  },
-  infoText: {
-    color: '#666666',
-    fontSize: '13px',
-    lineHeight: '1.4',
-    margin: 0,
-  },
-};

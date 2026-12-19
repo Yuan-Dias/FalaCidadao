@@ -128,22 +128,22 @@ export const Relatorios_gestor: React.FC = () => {
 
   const bairroGrafico = atual ? barrasPorBairro(atual.porBairro) : [];
 
-  const campo = 'bg-slate-50 border border-slate-300 rounded-lg px-3 py-2 text-xs text-slate-900 font-bold outline-none cursor-pointer';
+  const campo = 'bg-slate-50 border border-slate-300 rounded-lg px-3 py-2 text-xs text-slate-900 font-bold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#15803d] focus-visible:ring-offset-1 cursor-pointer';
 
   return (
     <Layout>
       <div className="space-y-5 font-sans">
         {/* CABEÇALHO */}
-        <header className="flex justify-between items-center bg-white p-5 rounded-xl border border-slate-300 shadow-sm">
-          <div>
-            <h1 className="text-2xl font-black text-slate-900 flex items-center gap-2">
+        <header className="flex flex-col sm:flex-row sm:justify-between sm:items-center gap-4 bg-white p-4 sm:p-5 rounded-xl border border-slate-300 shadow-sm">
+          <div className="min-w-0">
+            <h1 className="text-xl sm:text-2xl font-black text-slate-900 flex flex-wrap items-center gap-x-2 gap-y-0.5 break-words">
               Relatórios: <span className="text-[#30a838]">{nomeSetor}</span>
             </h1>
             <p className="text-xs font-semibold text-slate-500">Acompanhe os dados e indicadores de demanda da sua área</p>
           </div>
 
-          <div className="flex items-center gap-6 print:hidden">
-            <div className="relative cursor-pointer">
+          <div className="flex items-center justify-between sm:justify-end gap-4 sm:gap-6 pt-3 border-t border-slate-100 sm:pt-0 sm:border-t-0 sm:shrink-0 min-w-0 max-w-full print:hidden">
+            <div className="relative cursor-pointer shrink-0" aria-hidden="true">
               <div className="p-2 bg-slate-100 rounded-full text-slate-600 hover:bg-slate-200 transition-colors">
                 <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth="2">
                   <path strokeLinecap="round" strokeLinejoin="round" d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9" />
@@ -154,23 +154,25 @@ export const Relatorios_gestor: React.FC = () => {
               </span>
             </div>
 
-            <div
+            <button
+              type="button"
               onClick={() => navigate('/perfil-gestor')}
-              className="flex items-center gap-3 border-l border-slate-200 pl-6 cursor-pointer hover:opacity-80 transition-opacity"
+              aria-label={`Acessar perfil de ${perfil.nome ?? perfil.email}, ${descreverPerfil(perfil)}`}
+              className="flex items-center gap-3 sm:border-l sm:border-slate-200 sm:pl-6 py-1 px-1 rounded-lg min-w-0 max-w-full text-left cursor-pointer hover:opacity-80 transition-opacity focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#15803d] focus-visible:ring-offset-2"
             >
-              <div className="w-9 h-9 rounded-full bg-slate-200 flex items-center justify-center text-slate-600 font-bold">
-                <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth="2">
+              <span className="w-9 h-9 rounded-full bg-slate-200 flex items-center justify-center text-slate-600 font-bold shrink-0">
+                <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth="2" aria-hidden="true">
                   <path strokeLinecap="round" strokeLinejoin="round" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
                 </svg>
-              </div>
-              <div className="text-left">
-                <p className="text-xs font-bold text-slate-900">{perfil.nome ?? perfil.email}</p>
-                <p className="text-[11px] font-medium text-slate-500">{descreverPerfil(perfil)}</p>
-              </div>
-              <svg className="w-4 h-4 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth="2">
+              </span>
+              <span className="text-left min-w-0">
+                <span className="block text-xs font-bold text-slate-900 truncate">{perfil.nome ?? perfil.email}</span>
+                <span className="block text-[11px] font-medium text-slate-500 truncate">{descreverPerfil(perfil)}</span>
+              </span>
+              <svg className="w-4 h-4 text-slate-400 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth="2" aria-hidden="true">
                 <path strokeLinecap="round" strokeLinejoin="round" d="M19 9l-7 7-7-7" />
               </svg>
-            </div>
+            </button>
           </div>
         </header>
 
@@ -182,7 +184,7 @@ export const Relatorios_gestor: React.FC = () => {
               <div className="flex items-center gap-1.5">
                 <label htmlFor="rel-inicio" className="sr-only">Data inicial</label>
                 <input id="rel-inicio" type="date" value={inicio} onChange={(e) => setInicio(e.target.value)} className={campo} />
-                <span className="text-slate-400 text-xs">até</span>
+                <span className="text-slate-600 text-xs">até</span>
                 <label htmlFor="rel-fim" className="sr-only">Data final</label>
                 <input id="rel-fim" type="date" value={fim} onChange={(e) => setFim(e.target.value)} className={campo} />
               </div>
@@ -222,14 +224,16 @@ export const Relatorios_gestor: React.FC = () => {
 
           <div className="flex items-center gap-3">
             <button
+              type="button"
               onClick={limpar}
-              className="border border-slate-300 hover:bg-slate-50 text-slate-800 font-extrabold text-xs px-4 py-2 rounded-lg transition-colors shadow-sm"
+              className="border border-slate-300 hover:bg-slate-50 text-slate-800 font-extrabold text-xs px-4 py-2 rounded-lg transition-colors shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#15803d] focus-visible:ring-offset-2"
             >
               Limpar filtros
             </button>
             <button
+              type="button"
               onClick={gerar}
-              className="bg-[#30a838] hover:bg-[#25822b] text-white font-black text-xs px-5 py-2 rounded-lg transition-colors shadow-sm"
+              className="bg-[#30a838] hover:bg-[#25822b] text-white font-black text-xs px-5 py-2 rounded-lg transition-colors shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#15803d] focus-visible:ring-offset-2"
             >
               Gerar relatório
             </button>
@@ -240,7 +244,7 @@ export const Relatorios_gestor: React.FC = () => {
         {erro && (
           <div role="alert" className="bg-rose-50 border border-rose-200 text-rose-700 text-sm font-semibold p-4 rounded-xl flex items-center justify-between gap-3 print:hidden">
             <span>{erro}</span>
-            <button onClick={() => { setErro(''); setTentativa((t) => t + 1); }} className="underline font-bold">
+            <button type="button" onClick={() => { setErro(''); setTentativa((t) => t + 1); }} className="underline font-bold rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#15803d] focus-visible:ring-offset-2">
               Tentar novamente
             </button>
           </div>
@@ -259,7 +263,7 @@ export const Relatorios_gestor: React.FC = () => {
           {cards.map((c) => (
             <div key={c.chave} className="bg-white p-4 rounded-xl border border-slate-300 shadow-sm flex items-center gap-3.5">
               <div className={`w-11 h-11 rounded-full ${c.cor} flex items-center justify-center text-white flex-shrink-0 shadow-sm`}>
-                <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth="2">
+                <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth="2" aria-hidden="true">
                   <path strokeLinecap="round" strokeLinejoin="round" d={c.icone} />
                 </svg>
               </div>
@@ -277,7 +281,7 @@ export const Relatorios_gestor: React.FC = () => {
         {/* GRÁFICOS */}
         <div className={`grid grid-cols-1 gap-4 ${ehGestor ? 'md:grid-cols-2' : ''}`}>
           <div className="bg-white p-4 rounded-xl border border-slate-300 shadow-sm">
-            <h3 className="text-xs font-black text-slate-900 mb-3">Demandas por status</h3>
+            <h2 className="text-xs font-black text-slate-900 mb-3">Demandas por status</h2>
             {atual ? (
               <div className="flex items-center gap-4">
                 <div
@@ -300,14 +304,14 @@ export const Relatorios_gestor: React.FC = () => {
                 </div>
               </div>
             ) : (
-              <p role="status" className="text-xs text-slate-400">{erro ? '—' : 'Carregando...'}</p>
+              <p role="status" className="text-xs text-slate-600">{erro ? '—' : 'Carregando...'}</p>
             )}
             {atual && <p className="pt-3 border-t border-slate-100 mt-3 text-[10px] font-bold text-slate-500">Total: {atual.total} demandas</p>}
           </div>
 
           {ehGestor && (
             <div className="bg-white p-4 rounded-xl border border-slate-300 shadow-sm">
-              <h3 className="text-xs font-black text-slate-900 mb-3">Demandas por setor</h3>
+              <h2 className="text-xs font-black text-slate-900 mb-3">Demandas por setor</h2>
               {atual ? (
                 setorGrafico.length ? (
                   <div className="space-y-2 text-[11px] font-bold">
@@ -324,10 +328,10 @@ export const Relatorios_gestor: React.FC = () => {
                     ))}
                   </div>
                 ) : (
-                  <p className="text-xs text-slate-400">Nenhuma demanda no período.</p>
+                  <p className="text-xs text-slate-600">Nenhuma demanda no período.</p>
                 )
               ) : (
-                <p role="status" className="text-xs text-slate-400">{erro ? '—' : 'Carregando...'}</p>
+                <p role="status" className="text-xs text-slate-600">{erro ? '—' : 'Carregando...'}</p>
               )}
             </div>
           )}
@@ -335,7 +339,7 @@ export const Relatorios_gestor: React.FC = () => {
 
         {/* POR BAIRRO (todos os perfis; secretaria vê só o próprio setor) */}
         <div className="bg-white p-4 rounded-xl border border-slate-300 shadow-sm">
-          <h3 className="text-xs font-black text-slate-900 mb-3">Demandas por bairro</h3>
+          <h2 className="text-xs font-black text-slate-900 mb-3">Demandas por bairro</h2>
           {atual ? (
             bairroGrafico.length ? (
               <div className="space-y-2 text-[11px] font-bold">
@@ -352,19 +356,20 @@ export const Relatorios_gestor: React.FC = () => {
                 ))}
               </div>
             ) : (
-              <p className="text-xs text-slate-400">Nenhuma demanda no período.</p>
+              <p className="text-xs text-slate-600">Nenhuma demanda no período.</p>
             )
           ) : (
-            <p role="status" className="text-xs text-slate-400">{erro ? '—' : 'Carregando...'}</p>
+            <p role="status" className="text-xs text-slate-600">{erro ? '—' : 'Carregando...'}</p>
           )}
         </div>
 
         {/* IMPRIMIR */}
         <div className="flex justify-end print:hidden">
           <button
+            type="button"
             onClick={() => window.print()}
             disabled={!atual}
-            className="border border-slate-400 hover:bg-slate-50 text-slate-900 font-extrabold text-xs px-5 py-2.5 rounded-lg transition-colors shadow-sm disabled:opacity-50"
+            className="border border-slate-400 hover:bg-slate-50 text-slate-900 font-extrabold text-xs px-5 py-2.5 rounded-lg transition-colors shadow-sm disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#15803d] focus-visible:ring-offset-2"
           >
             Imprimir / salvar PDF
           </button>

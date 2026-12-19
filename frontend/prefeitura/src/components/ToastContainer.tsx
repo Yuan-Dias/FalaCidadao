@@ -157,7 +157,13 @@ export const ToastContainer: React.FC = () => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return;
       // Não interfere quando há diálogo/drawer modal aberto na tela
-      if (document.querySelector('[role="dialog"][aria-modal="true"]')) return;
+      if (
+        document.querySelector(
+          '[role="dialog"][aria-modal="true"], [role="alertdialog"][aria-modal="true"]'
+        )
+      ) {
+        return;
+      }
       const atuais = toastsRef.current;
       const maisRecente = atuais[atuais.length - 1];
       if (maisRecente) {

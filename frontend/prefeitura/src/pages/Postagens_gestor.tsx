@@ -1,8 +1,14 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Layout } from '../Layout';
+import { ConfirmDialog } from '../components/ConfirmDialog';
 import { apiFetch } from '../services/sessao';
 import { descreverPerfil, usePerfil } from '../RotaProtegida';
+import {
+  criarConfirmacaoPostagem,
+  criarTravaExecucao,
+  type ConfiguracaoConfirmacao,
+} from '../utils/confirmacoes';
 
 // Formato devolvido por GET /api/admin/postagens.
 interface Postagem {
@@ -54,6 +60,12 @@ export const Postagens_gestor: React.FC = () => {
   const [fotoNova, setFotoNova] = useState<string | null | undefined>(undefined);
   const [fotoPreview, setFotoPreview] = useState<string | null>(null);
   const [enviandoFoto, setEnviandoFoto] = useState(false);
+  const [confirmacaoPendente, setConfirmacaoPendente] = useState<{
+    editandoId: string | null;
+    config: ConfiguracaoConfirmacao;
+  } | null>(null);
+  const [restaurarFocoModal, setRestaurarFocoModal] = useState(true);
+  const travaSalvamentoRef = useRef(criarTravaExecucao());
 
   // Controle visual de alternância Lista <-> Editor em mobile/tablet (< 1024px)
   const [visaoMobile, setVisaoMobile] = useState<'lista' | 'editor'>('lista');
@@ -217,47 +229,67 @@ export const Postagens_gestor: React.FC = () => {
     setFotoNova(null);
   };
 
-  const salvar = async () => {
+  const salvar = () => {
     if (!titulo.trim() || !conteudo.trim()) {
       setMensagem({ tipo: 'erro', texto: 'Preencha o título e o conteúdo.' });
       return;
     }
-    const acao = editandoId ? 'salvar as alterações desta postagem' : 'publicar esta postagem para todos os cidadãos';
-    if (!window.confirm(`Deseja ${acao}?`)) return;
-    setSalvando(true);
-    setMensagem(null);
-    try {
-      const r = await apiFetch(editandoId ? `/api/admin/postagens/${editandoId}` : '/api/admin/postagens', {
-        method: editandoId ? 'PUT' : 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          titulo: titulo.trim(),
-          conteudo: conteudo.trim(),
-          protocolo: protocolo.trim() || null,
-          // undefined some do JSON: a foto atual é mantida.
-          foto: fotoNova,
-        }),
-      });
-      const c = await r.json().catch(() => null);
-      if (!r.ok) throw new Error(c?.erro ?? 'Não foi possível salvar a postagem.');
-      limpar();
-      setMensagem({ tipo: 'ok', texto: editandoId ? 'Postagem atualizada.' : 'Postagem publicada.' });
-      carregar(null);
-      if (ehMobileOuTablet()) {
-        setVisaoMobile('lista');
-        agendarAcaoFrame(() => {
-          topoConteudoRef.current?.scrollIntoView({ behavior: 'auto', block: 'start' });
-          const botaoNova = botaoNovaPostagemRef.current;
-          if (botaoNova && !botaoNova.disabled && botaoNova.offsetParent !== null) {
-            botaoNova.focus();
-          }
+    if (enviandoFoto || travaSalvamentoRef.current.executando()) return;
+    setRestaurarFocoModal(true);
+    setConfirmacaoPendente({
+      editandoId,
+      config: criarConfirmacaoPostagem({ modo: editandoId ? 'editar' : 'criar' }),
+    });
+  };
+
+  const confirmarSalvamento = async () => {
+    const pendente = confirmacaoPendente;
+    if (!pendente || enviandoFoto) return;
+
+    await travaSalvamentoRef.current.executar(async () => {
+      const idEdicao = pendente.editandoId;
+      setSalvando(true);
+      setMensagem(null);
+      try {
+        const r = await apiFetch(idEdicao ? `/api/admin/postagens/${idEdicao}` : '/api/admin/postagens', {
+          method: idEdicao ? 'PUT' : 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            titulo: titulo.trim(),
+            conteudo: conteudo.trim(),
+            protocolo: protocolo.trim() || null,
+            // undefined some do JSON: a foto atual é mantida.
+            foto: fotoNova,
+          }),
         });
+        const c = await r.json().catch(() => null);
+        if (!r.ok) throw new Error(c?.erro ?? 'Não foi possível salvar a postagem.');
+        limpar();
+        setMensagem({ tipo: 'ok', texto: idEdicao ? 'Postagem atualizada.' : 'Postagem publicada.' });
+        carregar(null);
+        if (ehMobileOuTablet()) {
+          setRestaurarFocoModal(false);
+          setConfirmacaoPendente(null);
+          setVisaoMobile('lista');
+          agendarAcaoFrame(() => {
+            topoConteudoRef.current?.scrollIntoView({ behavior: 'auto', block: 'start' });
+            const botaoNova = botaoNovaPostagemRef.current;
+            if (botaoNova && !botaoNova.disabled && botaoNova.offsetParent !== null) {
+              botaoNova.focus();
+            }
+          });
+        } else {
+          setRestaurarFocoModal(true);
+          setConfirmacaoPendente(null);
+        }
+      } catch (e) {
+        setMensagem({ tipo: 'erro', texto: e instanceof Error ? e.message : 'Não foi possível salvar a postagem.' });
+        setRestaurarFocoModal(true);
+        setConfirmacaoPendente(null);
+      } finally {
+        setSalvando(false);
       }
-    } catch (e) {
-      setMensagem({ tipo: 'erro', texto: e instanceof Error ? e.message : 'Não foi possível salvar a postagem.' });
-    } finally {
-      setSalvando(false);
-    }
+    });
   };
 
   // Postagem antiga ligada a demanda que não está (ou não está mais) concluída: mantém a opção visível.
@@ -458,7 +490,8 @@ export const Postagens_gestor: React.FC = () => {
           {/* COLUNA DIREITA: FORMULÁRIO */}
           <div
             ref={painelEditorRef}
-            className={`lg:col-span-7 bg-white rounded-xl border border-slate-300 p-4 sm:p-6 shadow-sm space-y-6 ${
+            tabIndex={-1}
+            className={`lg:col-span-7 bg-white rounded-xl border border-slate-300 p-4 sm:p-6 shadow-sm space-y-6 outline-none ${
               visaoMobile === 'lista' ? 'hidden lg:block' : 'block'
             }`}
           >
@@ -631,6 +664,26 @@ export const Postagens_gestor: React.FC = () => {
           </div>
         </div>
       </div>
+      <ConfirmDialog
+        aberto={confirmacaoPendente !== null}
+        titulo={confirmacaoPendente?.config.titulo ?? ''}
+        descricao={confirmacaoPendente?.config.descricao ?? ''}
+        textoConfirmar={confirmacaoPendente?.config.textoConfirmar ?? 'Confirmar'}
+        textoCancelar={confirmacaoPendente?.config.textoCancelar ?? 'Cancelar'}
+        textoCarregando={confirmacaoPendente?.config.textoCarregando ?? 'Salvando...'}
+        variante={confirmacaoPendente?.config.variante ?? 'primario'}
+        role={confirmacaoPendente?.config.role ?? 'dialog'}
+        carregando={salvando}
+        restaurarFocoAoFechar={restaurarFocoModal}
+        fallbackFocoRef={painelEditorRef}
+        onConfirmar={confirmarSalvamento}
+        onCancelar={() => {
+          if (!salvando) {
+            setRestaurarFocoModal(true);
+            setConfirmacaoPendente(null);
+          }
+        }}
+      />
     </Layout>
   );
 };

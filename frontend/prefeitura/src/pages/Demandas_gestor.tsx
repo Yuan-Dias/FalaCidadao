@@ -12,7 +12,14 @@ import {
 } from '../../../../shared/contracts/classificacaoSetor';
 import { SETORES_MUNICIPAIS } from '../../../../shared/contracts/setores';
 import { CardSugestaoClassificador } from '../components/CardSugestaoClassificador';
+import { ConfirmDialog } from '../components/ConfirmDialog';
 import { MapaDemandasGestor } from '../components/demandas/MapaDemandasGestor';
+import {
+  criarConfirmacaoDemanda,
+  criarTravaExecucao,
+  type AcaoConfirmacaoDemanda,
+  type ConfiguracaoConfirmacao,
+} from '../utils/confirmacoes';
 import { calcularMetricasLocalizacao } from '../utils/geometriaDemandas';
 import { bairrosDoDashboard } from '../utils/indicadores';
 
@@ -97,6 +104,13 @@ export const Demandas_gestor: React.FC = () => {
   const [salvando, setSalvando] = useState(false);
   const [erroAcao, setErroAcao] = useState<{ id: string; msg: string } | null>(null);
   const [recargaHistorico, setRecargaHistorico] = useState(0);
+  const [confirmacaoPendente, setConfirmacaoPendente] = useState<{
+    demandaId: string;
+    dados: { status?: string; setor?: string };
+    mensagemSucesso: string;
+    config: ConfiguracaoConfirmacao;
+  } | null>(null);
+  const travaAtualizacaoRef = useRef(criarTravaExecucao());
   // Endereço de foto que falhou ao carregar (arquivo ausente no servidor).
   const [fotoQuebrada, setFotoQuebrada] = useState<string | null>(null);
 
@@ -327,46 +341,63 @@ export const Demandas_gestor: React.FC = () => {
     return <span className="font-medium text-slate-500 italic">Não definido</span>;
   };
 
-  // Grava no backend (PATCH) e recarrega a demanda e o histórico: a tela mostra o que ficou salvo.
-  const atualizar = async (
+  // Abre o diálogo de confirmação capturando snapshot imutável da demanda e dos dados do PATCH.
+  const solicitarAtualizacao = (
     dados: { status?: string; setor?: string },
-    confirmacao: string,
+    acao: AcaoConfirmacaoDemanda,
     mensagemSucesso: string
   ) => {
-    if (!selecionada || !window.confirm(confirmacao)) return;
-    const id = selecionada.id;
-    setSalvando(true);
-    setErroAcao(null);
-    try {
-      const r = await apiFetch(`/api/admin/demandas/${id}`, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(dados),
-      });
-      const corpo = await r.json().catch(() => null);
-      if (!r.ok) throw new Error(corpo?.erro ?? 'Não foi possível atualizar a demanda.');
-    } catch (e) {
-      setErroAcao({ id, msg: e instanceof Error ? e.message : 'Não foi possível atualizar a demanda.' });
-      setSalvando(false);
-      return;
-    }
+    if (!selecionada || travaAtualizacaoRef.current.executando()) return;
+    setConfirmacaoPendente({
+      demandaId: selecionada.id,
+      dados: { ...dados },
+      mensagemSucesso,
+      config: criarConfirmacaoDemanda(acao),
+    });
+  };
 
-    // Já está salvo: daqui em diante, uma falha é só da tela, não do salvamento.
-    setNovoStatus('');
-    setSetorDestino('');
-    setRecargaHistorico((n) => n + 1);
-    try {
-      const rd = await apiFetch(`/api/admin/demandas/${id}`);
-      const atual = await rd.json().catch(() => null);
-      if (!rd.ok || !atual?.dados) throw new Error();
-      setSelecionada((s) => (s?.id === id ? atual.dados : s));
-      setDemandas((lista) => lista.map((d) => (d.id === id ? atual.dados : d)));
-      toastService.success(mensagemSucesso);
-    } catch {
-      setErroAcao({ id, msg: 'Alteração salva, mas a tela não atualizou. Recarregue a página para ver os dados novos.' });
-    } finally {
-      setSalvando(false);
-    }
+  // Grava no backend (PATCH) e recarrega a demanda e o histórico: a tela mostra o que ficou salvo.
+  const confirmarAtualizacao = async () => {
+    const pendente = confirmacaoPendente;
+    if (!pendente) return;
+
+    await travaAtualizacaoRef.current.executar(async () => {
+      const { demandaId: id, dados, mensagemSucesso } = pendente;
+      setSalvando(true);
+      setErroAcao(null);
+      try {
+        const r = await apiFetch(`/api/admin/demandas/${id}`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(dados),
+        });
+        const corpo = await r.json().catch(() => null);
+        if (!r.ok) throw new Error(corpo?.erro ?? 'Não foi possível atualizar a demanda.');
+      } catch (e) {
+        setErroAcao({ id, msg: e instanceof Error ? e.message : 'Não foi possível atualizar a demanda.' });
+        setSalvando(false);
+        setConfirmacaoPendente(null);
+        return;
+      }
+
+      // Já está salvo: daqui em diante, uma falha é só da tela, não do salvamento.
+      setNovoStatus('');
+      setSetorDestino('');
+      setRecargaHistorico((n) => n + 1);
+      try {
+        const rd = await apiFetch(`/api/admin/demandas/${id}`);
+        const atual = await rd.json().catch(() => null);
+        if (!rd.ok || !atual?.dados) throw new Error();
+        setSelecionada((s) => (s?.id === id ? atual.dados : s));
+        setDemandas((lista) => lista.map((d) => (d.id === id ? atual.dados : d)));
+        toastService.success(mensagemSucesso);
+      } catch {
+        setErroAcao({ id, msg: 'Alteração salva, mas a tela não atualizou. Recarregue a página para ver os dados novos.' });
+      } finally {
+        setSalvando(false);
+        setConfirmacaoPendente(null);
+      }
+    });
   };
 
   return (
@@ -773,7 +804,8 @@ export const Demandas_gestor: React.FC = () => {
           {/* COLUNA DA DIREITA (DETALHES) */}
           <div
             ref={painelDetalheRef}
-            className={`lg:col-span-7 bg-white rounded-xl border border-slate-200 p-4 sm:p-6 shadow-sm flex-col justify-between space-y-5 ${
+            tabIndex={-1}
+            className={`lg:col-span-7 bg-white rounded-xl border border-slate-200 p-4 sm:p-6 shadow-sm flex-col justify-between space-y-5 outline-none ${
               visaoMobile === 'lista' ? 'hidden lg:flex' : 'flex'
             }`}
           >
@@ -921,9 +953,9 @@ export const Demandas_gestor: React.FC = () => {
                       ehGestor={perfil.tipo === 'gestor'}
                       salvando={salvando}
                       onConfirmarSugestao={(setorSugerido) =>
-                        atualizar(
+                        solicitarAtualizacao(
                           { setor: setorSugerido },
-                          `Confirmar o setor sugerido e encaminhar a demanda ${selecionada.protocolo} para o setor "${setorSugerido}"?`,
+                          { tipo: 'setor_sugerido', protocolo: selecionada.protocolo, setor: setorSugerido },
                           `Demanda ${selecionada.protocolo} encaminhada para o setor "${setorSugerido}".`
                         )
                       }
@@ -1020,9 +1052,14 @@ export const Demandas_gestor: React.FC = () => {
                       type="button"
                       disabled={salvando || !novoStatus}
                       onClick={() =>
-                        atualizar(
+                        solicitarAtualizacao(
                           { status: novoStatus },
-                          `Alterar o status da demanda ${selecionada.protocolo} para "${STATUS_LABEL[novoStatus as DemandaStatus]}"?`,
+                          {
+                            tipo: 'alterar_status',
+                            protocolo: selecionada.protocolo,
+                            status: novoStatus,
+                            rotuloStatus: STATUS_LABEL[novoStatus as DemandaStatus],
+                          },
                           `Status da demanda ${selecionada.protocolo} atualizado para "${STATUS_LABEL[novoStatus as DemandaStatus]}".`
                         )
                       }
@@ -1034,9 +1071,9 @@ export const Demandas_gestor: React.FC = () => {
                       type="button"
                       disabled={salvando || selecionada.status === 'CONCLUIDA'}
                       onClick={() =>
-                        atualizar(
+                        solicitarAtualizacao(
                           { status: 'CONCLUIDA' },
-                          `Marcar a demanda ${selecionada.protocolo} como concluída?`,
+                          { tipo: 'concluir_demanda', protocolo: selecionada.protocolo },
                           `Demanda ${selecionada.protocolo} marcada como concluída.`
                         )
                       }
@@ -1065,9 +1102,9 @@ export const Demandas_gestor: React.FC = () => {
                         type="button"
                         disabled={salvando || !setorDestino}
                         onClick={() =>
-                          atualizar(
+                          solicitarAtualizacao(
                             { setor: setorDestino },
-                            `Encaminhar a demanda ${selecionada.protocolo} para o setor "${setorDestino}"?`,
+                            { tipo: 'encaminhar_setor', protocolo: selecionada.protocolo, setor: setorDestino },
                             `Demanda ${selecionada.protocolo} encaminhada para o setor "${setorDestino}".`
                           )
                         }
@@ -1084,6 +1121,22 @@ export const Demandas_gestor: React.FC = () => {
           </div>
         </div>
       </div>
+      <ConfirmDialog
+        aberto={confirmacaoPendente !== null}
+        titulo={confirmacaoPendente?.config.titulo ?? ''}
+        descricao={confirmacaoPendente?.config.descricao ?? ''}
+        textoConfirmar={confirmacaoPendente?.config.textoConfirmar ?? 'Confirmar'}
+        textoCancelar={confirmacaoPendente?.config.textoCancelar ?? 'Cancelar'}
+        textoCarregando={confirmacaoPendente?.config.textoCarregando ?? 'Salvando...'}
+        variante={confirmacaoPendente?.config.variante ?? 'primario'}
+        role={confirmacaoPendente?.config.role ?? 'dialog'}
+        carregando={salvando}
+        fallbackFocoRef={painelDetalheRef}
+        onConfirmar={confirmarAtualizacao}
+        onCancelar={() => {
+          if (!salvando) setConfirmacaoPendente(null);
+        }}
+      />
     </Layout>
   );
 };
